@@ -1,4 +1,4 @@
-const APP_VERSION = "0.2.1";
+const APP_VERSION = "0.3.0";
 const PREFS_KEY = "precio-luz:prefs";
 const FALLBACK_CONFIG = {
   vapidPublicKey: "",
@@ -185,6 +185,8 @@ function barValue(price, centerX, barTop, barHeight, level, isPast) {
 function renderChart(data, slotLevels, currentIndex) {
   const chart = $("chart");
   chart.replaceChildren();
+  $("chart-tip").hidden = true;
+  state.chartSlots = data.slots;
   const count = data.slots.length;
   const width = 240 / count;
   const top = 16;
@@ -210,7 +212,6 @@ function renderChart(data, slotLevels, currentIndex) {
       height,
       rx: 1,
     });
-    bar.append(el("svg:title", {}, `${slot.startLabel}–${slot.endLabel}: ${formatPrice(slot.price)}`));
     chart.append(bar, barValue(slot.price, index * width + width / 2, bottom - height, height, slotLevels[index], isPast));
 
     if (index === currentIndex) {
@@ -359,6 +360,32 @@ function selectDay(day) {
     tab.setAttribute("aria-selected", String(tab.dataset.day === day));
   }
   render();
+}
+
+/** Shows the hour and price of the bar under the pointer (hover or tap). */
+function setupChartTip() {
+  const chart = $("chart");
+  const tip = $("chart-tip");
+  const show = (event) => {
+    const slots = state.chartSlots;
+    if (!slots?.length) return;
+    const rect = chart.getBoundingClientRect();
+    const index = Math.min(slots.length - 1, Math.max(0, Math.floor(((event.clientX - rect.left) / rect.width) * slots.length)));
+    const slot = slots[index];
+    tip.textContent = `${slot.startLabel}–${slot.endLabel}: ${formatPrice(slot.price)}`;
+    tip.hidden = false;
+    const center = ((index + 0.5) / slots.length) * rect.width;
+    const half = tip.offsetWidth / 2;
+    tip.style.left = `${Math.min(Math.max(center, half), rect.width - half)}px`;
+  };
+  chart.addEventListener("pointermove", show);
+  chart.addEventListener("pointerdown", show);
+  chart.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "mouse") tip.hidden = true;
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!chart.contains(event.target)) tip.hidden = true;
+  });
 }
 
 // ---------- Preferences ----------
@@ -704,6 +731,7 @@ async function init() {
   }
   renderVersion();
   setupInstallBanner();
+  setupChartTip();
   $("reload").addEventListener("click", (event) => forceReload(event.currentTarget));
   $("enable").addEventListener("click", (event) => withBusy(event.currentTarget, enableNotifications));
   $("test").addEventListener("click", (event) => withBusy(event.currentTarget, sendTest));

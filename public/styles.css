@@ -219,7 +219,27 @@ input {
 }
 
 .chart-wrap {
+  position: relative;
   margin: 0 -0.25rem;
+}
+
+.chart-tip {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  transform: translateX(-50%);
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.chart-tip[hidden] {
+  display: none;
 }
 
 .chart {

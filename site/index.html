@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Precio de la luz</title>
+    <meta
+      name="description"
+      content="Las horas más baratas de la luz (PVPC) cada día, con avisos en el móvil por la noche y por la mañana."
+    />
+    <meta name="theme-color" content="#EDF0F3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111A2E" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="hero">
+        <img class="app-icon" src="icons/icon.svg" alt="" width="56" height="56" />
+        <h1>Precio de la luz</h1>
+        <p class="lede">
+          Las horas más baratas de la luz, cada día, en tu móvil. Para poner la lavadora, el lavavajillas o cargar el
+          coche cuando menos cuesta.
+        </p>
+        <a class="open-app" href="__APP_URL__">Abrir la app</a>
+      </header>
+
+      <figure class="sample">
+        <svg class="chart" viewBox="0 0 240 128" role="img" aria-label="Precio por hora del lunes 30 de noviembre: lo más barato de 01:00 a 04:00, lo más caro a las 19:00.">
+          <rect class="band" x="10" y="2" width="30" height="114" rx="2" />
+          <text class="band-label" text-anchor="middle" y="10"><tspan x="25">01:00</tspan><tspan x="25" dy="8">04:00</tspan></text>
+          <rect class="bar cheap" x="1" y="68.4" width="8" height="47.6" rx="1" />
+          <rect class="bar cheap" x="11" y="70.1" width="8" height="45.9" rx="1" />
+          <rect class="bar cheap" x="21" y="70.1" width="8" height="45.9" rx="1" />
+          <rect class="bar cheap" x="31" y="69.8" width="8" height="46.2" rx="1" />
+          <rect class="bar cheap" x="41" y="69.9" width="8" height="46.1" rx="1" />
+          <rect class="bar cheap" x="51" y="68.7" width="8" height="47.3" rx="1" />
+          <rect class="bar mid" x="61" y="58.4" width="8" height="57.6" rx="1" />
+          <rect class="bar expensive" x="71" y="43.8" width="8" height="72.2" rx="1" />
+          <rect class="bar expensive" x="81" y="30.4" width="8" height="85.6" rx="1" />
+          <rect class="bar mid" x="91" y="43.9" width="8" height="72.1" rx="1" />
+          <rect class="bar expensive" x="101" y="37.3" width="8" height="78.7" rx="1" />
+          <rect class="bar mid" x="111" y="45.9" width="8" height="70.1" rx="1" />
+          <rect class="bar mid" x="121" y="47.4" width="8" height="68.6" rx="1" />
+          <rect class="bar mid" x="131" y="46.8" width="8" height="69.2" rx="1" />
+          <rect class="bar cheap" x="141" y="63.9" width="8" height="52.1" rx="1" />
+          <rect class="bar cheap" x="151" y="59.7" width="8" height="56.3" rx="1" />
+          <rect class="bar mid" x="161" y="54.7" width="8" height="61.3" rx="1" />
+          <rect class="bar expensive" x="171" y="42.1" width="8" height="73.9" rx="1" />
+          <rect class="bar expensive" x="181" y="16.3" width="8" height="99.7" rx="1" />
+          <rect class="bar expensive" x="191" y="14.0" width="8" height="102.0" rx="1" />
+          <rect class="bar expensive" x="201" y="16.4" width="8" height="99.6" rx="1" />
+          <rect class="bar expensive" x="211" y="20.6" width="8" height="95.4" rx="1" />
+          <rect class="bar mid" x="221" y="53.0" width="8" height="63.0" rx="1" />
+          <rect class="bar mid" x="231" y="57.2" width="8" height="58.8" rx="1" />
+          <text class="axis" x="5" y="126" text-anchor="middle">00</text>
+          <text class="axis" x="65" y="126" text-anchor="middle">06</text>
+          <text class="axis" x="125" y="126" text-anchor="middle">12</text>
+          <text class="axis" x="185" y="126" text-anchor="middle">18</text>
+        </svg>
+        <figcaption>
+          Un día cualquiera: el lunes 30 de noviembre la luz costó menos de la mitad de 01:00 a 04:00 que a las 19:00. La zona
+          gris es la mejor franja de 3 horas.
+        </figcaption>
+      </figure>
+
+      <section class="block">
+        <h2>Qué hace</h2>
+        <ul class="features">
+          <li class="cheap">Muestra el precio de cada hora de hoy y, desde las 20:15, también el de mañana.</li>
+          <li class="mid">
+            Busca la franja más barata para las horas seguidas que necesites, de 1 a 8: una lavadora, un lavavajillas, la
+            carga del coche.
+          </li>
+          <li class="expensive">
+            Te avisa por la noche con las mejores horas de mañana y por la mañana con las que quedan del día, a la hora
+            que elijas.
+          </li>
+        </ul>
+      </section>
+
+      <section class="block">
+        <h2>Cómo instalarla</h2>
+        <h3>Android y ordenador</h3>
+        <p>Abre la app en Chrome o Edge y pulsa «Instalar» en el menú del navegador. Después activa los avisos.</p>
+        <h3>iPhone y iPad</h3>
+        <p>
+          Abre la app en Safari, pulsa Compartir › Añadir a pantalla de inicio y ábrela desde el icono. Solo así puede
+          enviarte avisos (iOS 16.4 o posterior).
+        </p>
+        <a class="open-app secondary" href="__APP_URL__">Abrir la app</a>
+      </section>
+
+      <footer class="footer">
+        <p>
+          Precios PVPC 2.0TD publicados por Red Eléctrica (REE), sin impuestos. No hace falta cuenta y no se guarda
+          ningún dato personal: solo la suscripción a los avisos y tus horas preferidas.
+        </p>
+        <p><a href="__REPO_URL__">Código fuente</a></p>
+      </footer>
+    </main>
+  </body>
+</html>

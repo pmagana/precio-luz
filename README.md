@@ -43,6 +43,17 @@ Trigger the cron locally with `curl "http://localhost:8787/__scheduled?cron=*/15
 
 Keep the same VAPID keys once people have subscribed: changing them invalidates every subscription.
 
+## Landing page (GitHub Pages)
+
+`site/` holds a static landing page with an "Abrir la app" button. `.github/workflows/pages.yml`
+builds it with `scripts/build-site.sh` and publishes it on every push to `main` that touches it.
+
+1. In the repository settings, set Pages > Source to "GitHub Actions".
+2. Add the repository variable `APP_URL` (Settings > Secrets and variables > Actions > Variables)
+   with the deployed app URL.
+
+Preview locally with `APP_URL=http://localhost:8787 ./scripts/build-site.sh` and serve `_site/`.
+
 ## Platform notes
 
 - iOS/iPadOS 16.4+ only delivers web push to apps added to the Home Screen.

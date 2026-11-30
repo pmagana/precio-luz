@@ -1,0 +1,219 @@
+/* Same tokens as the app (public/styles.css) so both read as one product. */
+:root {
+  --paper: #edf0f3;
+  --surface: #f8f9fb;
+  --ink: #17213a;
+  --ink-soft: #55607a;
+  --rule: #cfd5de;
+  --cheap: #14866f;
+  --mid: #d99a1e;
+  --expensive: #c93c56;
+  --band: rgba(23, 33, 58, 0.1);
+  --focus: #2f5fd0;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #111a2e;
+    --surface: #18233b;
+    --ink: #e8ecf3;
+    --ink-soft: #9aa5bc;
+    --rule: #2c3954;
+    --cheap: #2fb597;
+    --mid: #e6ad3a;
+    --expensive: #e2607a;
+    --band: rgba(232, 236, 243, 0.12);
+    --focus: #8cadff;
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Barlow", system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+.page {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: max(2rem, env(safe-area-inset-top)) 1rem max(2.5rem, env(safe-area-inset-bottom));
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+a {
+  color: inherit;
+}
+
+/* Hero */
+
+.app-icon {
+  display: block;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-bottom: 1.25rem;
+}
+
+h1 {
+  margin: 0;
+  font-family: "Barlow Condensed", "Barlow", sans-serif;
+  font-weight: 700;
+  font-size: clamp(2.75rem, 12vw, 4rem);
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.lede {
+  margin: 0.75rem 0 1.5rem;
+  font-size: 1.1875rem;
+  max-width: 34ch;
+  color: var(--ink-soft);
+}
+
+.open-app {
+  display: inline-block;
+  padding: 0.8rem 1.6rem;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+  font-size: 1.0625rem;
+  text-decoration: none;
+}
+
+.open-app:hover {
+  background: color-mix(in srgb, var(--ink) 85%, var(--paper));
+}
+
+.open-app.secondary {
+  margin-top: 0.5rem;
+  background: transparent;
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+}
+
+/* Sample chart */
+
+.sample {
+  margin: 2.5rem -0.25rem 0;
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart .bar.cheap {
+  fill: var(--cheap);
+}
+
+.chart .bar.mid {
+  fill: var(--mid);
+}
+
+.chart .bar.expensive {
+  fill: var(--expensive);
+}
+
+.chart .band {
+  fill: var(--band);
+}
+
+.chart .band-label {
+  fill: var(--ink);
+  font-family: "Barlow Condensed", "Barlow", sans-serif;
+  font-weight: 600;
+  font-size: 7px;
+}
+
+.chart .axis {
+  fill: var(--ink-soft);
+  font-family: "Barlow Condensed", "Barlow", sans-serif;
+  font-size: 7px;
+}
+
+.sample figcaption {
+  margin: 0.75rem 0.25rem 0;
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+
+/* Sections */
+
+.block {
+  margin-top: 2.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule);
+}
+
+h2 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+h3 {
+  margin: 1.25rem 0 0.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.block p {
+  margin: 0 0 1rem;
+  max-width: 62ch;
+}
+
+.features {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.features li {
+  padding: 0.75rem 0 0.75rem 1.1rem;
+  border-left: 0.3rem solid var(--level);
+  margin-bottom: 0.5rem;
+  background: color-mix(in srgb, var(--level) 14%, var(--paper));
+  border-radius: 0 6px 6px 0;
+  padding-right: 0.75rem;
+}
+
+.features .cheap {
+  --level: var(--cheap);
+}
+
+.features .mid {
+  --level: var(--mid);
+}
+
+.features .expensive {
+  --level: var(--expensive);
+}
+
+.footer {
+  margin-top: 3rem;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.footer p {
+  margin: 0 0 0.5rem;
+  max-width: 62ch;
+}

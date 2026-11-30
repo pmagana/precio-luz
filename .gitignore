@@ -4,3 +4,4 @@
 .wrangler/
 node_modules/
 .claude/settings.local.json
+_site/

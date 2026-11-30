@@ -1,0 +1,536 @@
+const PREFS_KEY = "precio-luz:prefs";
+const FALLBACK_CONFIG = {
+  vapidPublicKey: "",
+  maxWindowHours: 8,
+  defaults: { maxWindowHours: 3, eveningTime: "21:00", morningTime: "07:30" },
+};
+const LEVEL_WORDS = { cheap: "barata", mid: "a precio medio", expensive: "cara" };
+const HOUR_MS = 3_600_000;
+
+const priceFormat = new Intl.NumberFormat("es-ES", {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3,
+});
+const madridDateFormat = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Madrid",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const $ = (id) => document.getElementById(id);
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const state = {
+  config: FALLBACK_CONFIG,
+  prefs: null,
+  day: "today",
+  subscription: null,
+  cache: new Map(),
+  renderToken: 0,
+};
+
+// ---------- Helpers ----------
+
+function el(tag, attrs = {}, ...children) {
+  const node = tag.startsWith("svg:")
+    ? document.createElementNS(SVG_NS, tag.slice(4))
+    : document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value !== undefined && value !== null) node.setAttribute(key, String(value));
+  }
+  node.append(...children);
+  return node;
+}
+
+function formatPrice(value) {
+  return `${priceFormat.format(value)} €/kWh`;
+}
+
+function madridDate(offsetDays = 0) {
+  return madridDateFormat.format(new Date(Date.now() + offsetDays * 24 * HOUR_MS));
+}
+
+function readStorage(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage may be unavailable (private mode); preferences then last for the session.
+  }
+}
+
+/** Classifies each price into thirds of the day's range of values. */
+function levels(slots) {
+  const sorted = slots.map((slot) => slot.price).sort((a, b) => a - b);
+  const low = sorted[Math.floor(sorted.length / 3)];
+  const high = sorted[Math.floor((sorted.length * 2) / 3)];
+  return slots.map((slot) => (slot.price < low ? "cheap" : slot.price < high ? "mid" : "expensive"));
+}
+
+function setStatus(message, isError = false) {
+  const status = $("status");
+  status.textContent = message;
+  status.classList.toggle("error", isError);
+}
+
+// ---------- Prices ----------
+
+async function loadPrices(day) {
+  const hours = state.prefs.maxWindowHours;
+  const key = `${day}:${hours}:${madridDate()}`;
+  if (state.cache.has(key)) return state.cache.get(key);
+
+  const params = new URLSearchParams({ date: day, hours: String(hours) });
+  if (day === "today") params.set("upcoming", "1");
+  const response = await fetch(`/api/prices?${params}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  state.cache.set(key, data);
+  return data;
+}
+
+function renderHeadline(data, slotLevels, currentIndex) {
+  const headline = $("headline");
+  headline.replaceChildren();
+  const price = (value, level) => el("span", { class: `price ${level}` }, formatPrice(value));
+
+  if (state.day === "tomorrow" || currentIndex === -1) {
+    const best = data.windows.at(-1);
+    if (!best) {
+      headline.append("Hoy ya no quedan franjas completas.");
+      return;
+    }
+    headline.append(
+      `${state.day === "tomorrow" ? "Mañana" : "Hoy"}, lo más barato es de ${best.startLabel} a ${best.endLabel}, a `,
+      price(best.average, "cheap"),
+      " de media.",
+    );
+    return;
+  }
+
+  const level = slotLevels[currentIndex];
+  headline.append(
+    `Ahora la luz está ${LEVEL_WORDS[level]}: `,
+    price(data.slots[currentIndex].price, level),
+    ". ",
+  );
+  if (level === "cheap") {
+    let end = currentIndex;
+    while (end + 1 < slotLevels.length && slotLevels[end + 1] === "cheap") end++;
+    headline.append(`Sigue barata hasta las ${data.slots[end].endLabel}.`);
+    return;
+  }
+  const next = slotLevels.findIndex((value, index) => index > currentIndex && value === "cheap");
+  headline.append(
+    next === -1
+      ? "Hoy ya no quedan horas baratas."
+      : `La próxima hora barata empieza a las ${data.slots[next].startLabel}.`,
+  );
+}
+
+/**
+ * Label for the best-window band, kept inside the band: one line if it fits,
+ * otherwise start and end stacked, otherwise only the hours.
+ */
+function bandLabel(chart, window, center, maxWidth) {
+  const { startLabel: start, endLabel: end } = window;
+  const layouts = [[`${start}–${end}`], [start, end], [start.slice(0, 2), end.slice(0, 2)]];
+  const label = el("svg:text", { class: "band-label", "text-anchor": "middle", y: 10 });
+  chart.append(label);
+  for (const lines of layouts) {
+    const spans = lines.map((line, index) =>
+      el("svg:tspan", { x: center, dy: index === 0 ? 0 : 8 }, line),
+    );
+    label.replaceChildren(...spans);
+    if (spans.every((span) => span.getComputedTextLength() <= maxWidth)) break;
+  }
+  return label;
+}
+
+function renderChart(data, slotLevels, currentIndex) {
+  const chart = $("chart");
+  chart.replaceChildren();
+  const count = data.slots.length;
+  const width = 240 / count;
+  const top = 16;
+  const bottom = 116;
+  const max = Math.max(...data.slots.map((slot) => slot.price));
+
+  const best = data.windows.at(-1);
+  if (best) {
+    const x = best.startIndex * width;
+    const bandWidth = best.hours * width;
+    chart.append(el("svg:rect", { class: "band", x, y: 2, width: bandWidth, height: bottom - 2, rx: 2 }));
+    chart.append(bandLabel(chart, best, x + bandWidth / 2, bandWidth - 2));
+  }
+
+  data.slots.forEach((slot, index) => {
+    const height = Math.max(2, (slot.price / max) * (bottom - top));
+    const isPast = currentIndex !== -1 && index < currentIndex;
+    const bar = el("svg:rect", {
+      class: `bar ${slotLevels[index]}${isPast ? " past" : ""}`,
+      x: index * width + 1,
+      y: bottom - height,
+      width: width - 2,
+      height,
+      rx: 1,
+    });
+    bar.append(el("svg:title", {}, `${slot.startLabel}–${slot.endLabel}: ${formatPrice(slot.price)}`));
+    chart.append(bar);
+
+    if (index === currentIndex) {
+      chart.append(
+        el("svg:rect", {
+          class: "now",
+          x: index * width + 0.4,
+          y: bottom - height - 0.6,
+          width: width - 0.8,
+          height: height + 0.6,
+          rx: 1.5,
+        }),
+      );
+    }
+    if (slot.startLabel.endsWith(":00") && Number(slot.startLabel.slice(0, 2)) % 3 === 0) {
+      chart.append(
+        el(
+          "svg:text",
+          { class: "axis", x: index * width + width / 2, y: 127, "text-anchor": "middle" },
+          slot.startLabel.slice(0, 2),
+        ),
+      );
+    }
+  });
+
+  chart.setAttribute(
+    "aria-label",
+    `Precio por hora. Mínimo ${formatPrice(data.summary.min.price)} a las ${data.summary.min.startLabel}, máximo ${formatPrice(data.summary.max.price)} a las ${data.summary.max.startLabel}.`,
+  );
+}
+
+function renderWindows(data) {
+  const list = $("windows");
+  list.replaceChildren();
+  if (data.windows.length === 0) {
+    list.append(el("li", { class: "empty" }, "Ya no quedan franjas completas hoy."));
+  }
+  for (const window of data.windows) {
+    list.append(
+      el(
+        "li",
+        {},
+        el("span", { class: "length" }, `${window.hours} h`),
+        el("span", { class: "range" }, `${window.startLabel}–${window.endLabel}`),
+        el("span", { class: "avg" }, formatPrice(window.average)),
+      ),
+    );
+  }
+  const { summary } = data;
+  $("summary").textContent =
+    `Media del día ${formatPrice(summary.average)}. Lo más caro, a las ${summary.max.startLabel} (${formatPrice(summary.max.price)}).`;
+}
+
+function renderHours(data, slotLevels, currentIndex) {
+  const body = $("hours");
+  body.replaceChildren();
+  data.slots.forEach((slot, index) => {
+    const classes = [slotLevels[index]];
+    if (currentIndex !== -1 && index < currentIndex) classes.push("past");
+    if (index === currentIndex) classes.push("current");
+    body.append(
+      el(
+        "tr",
+        { class: classes.join(" ") },
+        el("td", {}, `${slot.startLabel}–${slot.endLabel}`),
+        el("td", {}, el("span", { class: "chip" }, priceFormat.format(slot.price))),
+      ),
+    );
+  });
+}
+
+function renderEmpty(message, detail) {
+  $("headline").textContent = message;
+  $("chart").replaceChildren();
+  $("windows").replaceChildren(el("li", { class: "empty" }, detail));
+  $("summary").textContent = "";
+  $("hours").replaceChildren();
+}
+
+async function render() {
+  const date = madridDate(state.day === "tomorrow" ? 1 : 0);
+  $("date-label").textContent = new Intl.DateTimeFormat("es-ES", {
+    timeZone: "UTC",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(new Date(`${date}T12:00:00Z`));
+
+  // Ignore responses that arrive after the user has switched days again.
+  const token = ++state.renderToken;
+  const pending = loadPrices(state.day);
+  const timer = setTimeout(() => {
+    if (token === state.renderToken) renderEmpty("Cargando precios…", "");
+  }, 150);
+  let data;
+  try {
+    data = await pending;
+  } catch {
+    clearTimeout(timer);
+    if (token !== state.renderToken) return;
+    renderEmpty(
+      "No se han podido cargar los precios.",
+      "Comprueba la conexión y vuelve a abrir la app.",
+    );
+    return;
+  }
+  clearTimeout(timer);
+  if (token !== state.renderToken) return;
+  if (!data) {
+    renderEmpty(
+      "Los precios de mañana aún no se han publicado.",
+      "Red Eléctrica los publica cada día hacia las 20:15.",
+    );
+    return;
+  }
+
+  const now = Date.now();
+  const slotLevels = levels(data.slots);
+  const currentIndex =
+    state.day === "today" ? data.slots.findIndex((slot) => slot.start <= now && now < slot.start + HOUR_MS) : -1;
+  renderHeadline(data, slotLevels, currentIndex);
+  renderChart(data, slotLevels, currentIndex);
+  renderWindows(data);
+  renderHours(data, slotLevels, currentIndex);
+}
+
+/** Tomorrow once REE has published it (around 20:15), otherwise today. */
+async function latestDayWithPrices() {
+  try {
+    if (await loadPrices("tomorrow")) return "tomorrow";
+  } catch {
+    // Fall back to today; render() reports connection errors.
+  }
+  return "today";
+}
+
+function selectDay(day) {
+  state.day = day;
+  for (const tab of document.querySelectorAll(".day-switch button")) {
+    tab.setAttribute("aria-selected", String(tab.dataset.day === day));
+  }
+  render();
+}
+
+// ---------- Preferences ----------
+
+function readPrefsForm() {
+  return {
+    maxWindowHours: Number($("max-hours").value),
+    eveningTime: $("evening-enabled").checked ? $("evening-time").value || null : null,
+    morningTime: $("morning-enabled").checked ? $("morning-time").value || null : null,
+  };
+}
+
+function fillPrefsForm(prefs) {
+  const select = $("max-hours");
+  select.replaceChildren();
+  for (let hours = 1; hours <= state.config.maxWindowHours; hours++) {
+    select.append(el("option", { value: hours }, hours === 1 ? "1 hora" : `${hours} horas`));
+  }
+  select.value = String(prefs.maxWindowHours);
+
+  const { defaults } = state.config;
+  $("evening-enabled").checked = prefs.eveningTime !== null;
+  $("evening-time").value = prefs.eveningTime ?? defaults.eveningTime;
+  $("morning-enabled").checked = prefs.morningTime !== null;
+  $("morning-time").value = prefs.morningTime ?? defaults.morningTime;
+  syncTimeInputs();
+}
+
+function syncTimeInputs() {
+  $("evening-time").disabled = !$("evening-enabled").checked;
+  $("morning-time").disabled = !$("morning-enabled").checked;
+}
+
+async function onPrefsChange() {
+  syncTimeInputs();
+  const previousHours = state.prefs.maxWindowHours;
+  state.prefs = readPrefsForm();
+  writeStorage(PREFS_KEY, state.prefs);
+  if (state.prefs.maxWindowHours !== previousHours) render();
+  if (state.subscription) {
+    try {
+      await saveSubscription(state.subscription);
+      setStatus("Avisos guardados.");
+    } catch {
+      setStatus("No se han podido guardar los cambios. Inténtalo de nuevo.", true);
+    }
+  }
+}
+
+// ---------- Push notifications ----------
+
+function isIos() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function isStandalone() {
+  return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+}
+
+function pushSupported() {
+  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+
+function base64UrlToBytes(value) {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+async function saveSubscription(subscription) {
+  const response = await fetch("/api/subscription", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ subscription: subscription.toJSON(), prefs: state.prefs }),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+}
+
+function renderSubscriptionState() {
+  const subscribed = Boolean(state.subscription);
+  $("enable").hidden = subscribed;
+  $("test").hidden = !subscribed;
+  $("disable").hidden = !subscribed;
+}
+
+async function withBusy(button, action) {
+  button.disabled = true;
+  try {
+    await action();
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function enableNotifications() {
+  if (!pushSupported()) {
+    setStatus(
+      isIos() && !isStandalone()
+        ? "Añade la app a la pantalla de inicio y ábrela desde allí para activar los avisos."
+        : "Este navegador no admite avisos.",
+      true,
+    );
+    return;
+  }
+  if (!state.config.vapidPublicKey) {
+    setStatus("El servidor no tiene configuradas las claves de avisos.", true);
+    return;
+  }
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") {
+    setStatus("Has bloqueado los avisos. Actívalos en los ajustes del navegador para esta web.", true);
+    return;
+  }
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: base64UrlToBytes(state.config.vapidPublicKey),
+    });
+    await saveSubscription(subscription);
+    state.subscription = subscription;
+    renderSubscriptionState();
+    setStatus("Avisos activados.");
+  } catch (error) {
+    console.error(error);
+    setStatus("No se han podido activar los avisos. Inténtalo de nuevo.", true);
+  }
+}
+
+async function sendTest() {
+  const response = await fetch("/api/test", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ endpoint: state.subscription.endpoint }),
+  });
+  setStatus(
+    response.ok ? "Aviso de prueba enviado." : "El aviso de prueba no se ha podido enviar.",
+    !response.ok,
+  );
+}
+
+async function disableNotifications() {
+  const { endpoint } = state.subscription;
+  try {
+    await state.subscription.unsubscribe();
+  } catch {
+    // The browser may have already dropped it; the server copy is removed below.
+  }
+  await fetch("/api/subscription", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ endpoint }),
+  });
+  state.subscription = null;
+  renderSubscriptionState();
+  setStatus("Avisos desactivados.");
+}
+
+// ---------- Start ----------
+
+async function init() {
+  try {
+    const response = await fetch("/api/config");
+    if (response.ok) state.config = await response.json();
+  } catch {
+    // Offline: keep the fallback configuration.
+  }
+  state.prefs = { ...state.config.defaults, ...readStorage(PREFS_KEY) };
+  fillPrefsForm(state.prefs);
+
+  document.fonts?.ready.then(() => render());
+
+  // A notification link names its day; otherwise open the latest day with prices.
+  const requested = new URLSearchParams(location.search).get("date");
+  if (requested === madridDate(0)) selectDay("today");
+  else if (requested === madridDate(1)) selectDay("tomorrow");
+  else selectDay(await latestDayWithPrices());
+
+  for (const tab of document.querySelectorAll(".day-switch button")) {
+    tab.addEventListener("click", () => selectDay(tab.dataset.day));
+  }
+  for (const id of ["max-hours", "evening-enabled", "evening-time", "morning-enabled", "morning-time"]) {
+    $(id).addEventListener("change", onPrefsChange);
+  }
+  $("enable").addEventListener("click", (event) => withBusy(event.currentTarget, enableNotifications));
+  $("test").addEventListener("click", (event) => withBusy(event.currentTarget, sendTest));
+  $("disable").addEventListener("click", (event) => withBusy(event.currentTarget, disableNotifications));
+  // Installed apps usually resume instead of reloading, so pick the day again.
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState === "visible") selectDay(await latestDayWithPrices());
+  });
+
+  $("install-hint").hidden = !(isIos() && !isStandalone());
+
+  if ("serviceWorker" in navigator) {
+    await navigator.serviceWorker.register("/sw.js");
+    if (pushSupported()) {
+      const registration = await navigator.serviceWorker.ready;
+      state.subscription = await registration.pushManager.getSubscription();
+      // Re-sync so the server always has the current keys and preferences.
+      if (state.subscription) saveSubscription(state.subscription).catch(() => {});
+    }
+  }
+  renderSubscriptionState();
+}
+
+init();

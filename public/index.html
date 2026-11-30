@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Precio de la luz</title>
+    <meta name="description" content="Precio horario de la luz (PVPC) y avisos con las horas más baratas." />
+    <meta name="theme-color" content="#EDF0F3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111A2E" media="(prefers-color-scheme: dark)" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Luz" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="masthead">
+        <h1 class="brand">Precio de la luz</h1>
+        <div class="day-switch" role="tablist" aria-label="Día">
+          <button type="button" role="tab" id="tab-today" data-day="today" aria-selected="true">Hoy</button>
+          <button type="button" role="tab" id="tab-tomorrow" data-day="tomorrow" aria-selected="false">Mañana</button>
+        </div>
+      </header>
+
+      <section class="today" aria-live="polite">
+        <p class="date" id="date-label"></p>
+        <h2 class="headline" id="headline">Cargando precios…</h2>
+        <figure class="chart-wrap">
+          <svg id="chart" class="chart" viewBox="0 0 240 132" role="img" aria-label="Precio por hora"></svg>
+          <figcaption class="legend">
+            <span><i class="swatch cheap"></i>Barata</span>
+            <span><i class="swatch mid"></i>Media</span>
+            <span><i class="swatch expensive"></i>Cara</span>
+            <span><i class="swatch band"></i>Mejor franja</span>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="block" id="windows-block">
+        <h2>Mejores horas</h2>
+        <ol class="windows" id="windows"></ol>
+        <p class="summary" id="summary"></p>
+      </section>
+
+      <section class="block">
+        <h2>Todas las horas</h2>
+        <table class="hours">
+          <thead>
+            <tr><th scope="col">Hora</th><th scope="col">€/kWh</th></tr>
+          </thead>
+          <tbody id="hours"></tbody>
+        </table>
+      </section>
+
+      <section class="block settings" id="settings">
+        <h2>Avisos</h2>
+        <p class="hint" id="install-hint" hidden>
+          En iPhone y iPad, primero añade esta web a la pantalla de inicio (Compartir › Añadir a pantalla de inicio) y ábrela desde allí.
+        </p>
+
+        <label class="field">
+          <span>Franjas de hasta</span>
+          <select id="max-hours"></select>
+        </label>
+
+        <div class="field toggle-field">
+          <label class="toggle">
+            <input type="checkbox" id="evening-enabled" />
+            <span>Avisarme por la noche con los precios de mañana</span>
+          </label>
+          <input type="time" id="evening-time" step="900" aria-label="Hora del aviso de la noche" />
+        </div>
+        <p class="hint">Los precios de mañana se publican hacia las 20:15. Si eliges una hora anterior, el aviso llega en cuanto estén.</p>
+
+        <div class="field toggle-field">
+          <label class="toggle">
+            <input type="checkbox" id="morning-enabled" />
+            <span>Avisarme por la mañana con lo que queda del día</span>
+          </label>
+          <input type="time" id="morning-time" step="900" aria-label="Hora del aviso de la mañana" />
+        </div>
+
+        <div class="actions">
+          <button type="button" class="primary" id="enable">Activar avisos</button>
+          <button type="button" id="test" hidden>Enviar aviso de prueba</button>
+          <button type="button" class="quiet" id="disable" hidden>Desactivar avisos</button>
+        </div>
+        <p class="status" id="status" role="status"></p>
+      </section>
+
+      <footer class="footer">
+        Precios PVPC 2.0TD de Red Eléctrica (REE), impuestos no incluidos.
+      </footer>
+    </main>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

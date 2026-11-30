@@ -1,0 +1,449 @@
+:root {
+  --paper: #edf0f3;
+  --surface: #f8f9fb;
+  --ink: #17213a;
+  --ink-soft: #55607a;
+  --rule: #cfd5de;
+  --cheap: #14866f;
+  --mid: #d99a1e;
+  --expensive: #c93c56;
+  --band: rgba(23, 33, 58, 0.1);
+  --focus: #2f5fd0;
+  --on-strong: #ffffff;
+  --ink-fixed: #17213a;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #111a2e;
+    --surface: #18233b;
+    --ink: #e8ecf3;
+    --ink-soft: #9aa5bc;
+    --rule: #2c3954;
+    --cheap: #2fb597;
+    --mid: #e6ad3a;
+    --expensive: #e2607a;
+    --band: rgba(232, 236, 243, 0.12);
+    --focus: #8cadff;
+    --on-strong: #111a2e;
+    --ink-fixed: #111a2e;
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Barlow", system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.page {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(2rem, env(safe-area-inset-bottom));
+}
+
+h1,
+h2 {
+  margin: 0;
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Masthead */
+
+.masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.75rem;
+}
+
+.brand {
+  font-family: "Barlow Condensed", "Barlow", sans-serif;
+  font-weight: 600;
+  font-size: 1.25rem;
+  letter-spacing: 0.01em;
+}
+
+.day-switch {
+  display: inline-flex;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  padding: 2px;
+  background: var(--surface);
+}
+
+.day-switch button {
+  border: 0;
+  background: transparent;
+  padding: 0.3rem 0.9rem;
+  border-radius: 999px;
+  cursor: pointer;
+  color: var(--ink-soft);
+}
+
+.day-switch button[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* Headline and chart */
+
+.today {
+  padding-top: 0.75rem;
+}
+
+.date {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.headline {
+  font-family: "Barlow Condensed", "Barlow", sans-serif;
+  font-weight: 600;
+  font-size: clamp(1.75rem, 7vw, 2.4rem);
+  line-height: 1.1;
+  margin: 0.25rem 0 1rem;
+  text-wrap: balance;
+}
+
+.headline .price {
+  white-space: nowrap;
+}
+
+.headline .cheap {
+  color: var(--cheap);
+}
+
+.headline .mid {
+  color: var(--mid);
+}
+
+.headline .expensive {
+  color: var(--expensive);
+}
+
+.chart-wrap {
+  margin: 0 -0.25rem;
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.chart .bar.cheap {
+  fill: var(--cheap);
+}
+
+.chart .bar.mid {
+  fill: var(--mid);
+}
+
+.chart .bar.expensive {
+  fill: var(--expensive);
+}
+
+.chart .bar.past {
+  opacity: 0.35;
+}
+
+.chart .band {
+  fill: var(--band);
+}
+
+.chart .now {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+
+.chart .axis {
+  fill: var(--ink-soft);
+  font-family: "Barlow Condensed", "Barlow", sans-serif;
+  font-size: 7px;
+}
+
+.chart .band-label {
+  fill: var(--ink);
+  font-family: "Barlow Condensed", "Barlow", sans-serif;
+  font-weight: 600;
+  font-size: 7px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0.25rem 0;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  margin-right: 0.35rem;
+  vertical-align: -0.05rem;
+}
+
+.swatch.cheap {
+  background: var(--cheap);
+}
+
+.swatch.mid {
+  background: var(--mid);
+}
+
+.swatch.expensive {
+  background: var(--expensive);
+}
+
+.swatch.band {
+  background: var(--band);
+  outline: 1px solid var(--rule);
+}
+
+/* Sections */
+
+.block {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.block h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+}
+
+.windows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.windows li {
+  display: grid;
+  grid-template-columns: 3rem 1fr auto;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+}
+
+.windows .length {
+  color: var(--ink-soft);
+}
+
+.windows .range {
+  font-family: "Barlow Condensed", "Barlow", sans-serif;
+  font-weight: 600;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.windows .avg {
+  color: var(--ink-soft);
+}
+
+.summary {
+  margin: 0.75rem 0 0;
+  color: var(--ink-soft);
+}
+
+.empty {
+  color: var(--ink-soft);
+  margin: 0;
+}
+
+/* Hours table: each row is tinted with its price level, the price sits on a solid chip. */
+
+.hours {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 3px;
+}
+
+.hours th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--ink-soft);
+  padding: 0 0.75rem 0.25rem;
+}
+
+.hours th:last-child,
+.hours td:last-child {
+  text-align: right;
+}
+
+.hours td {
+  padding: 0.35rem 0.75rem;
+  background: color-mix(in srgb, var(--level) 30%, var(--paper));
+}
+
+.hours td:first-child {
+  border-radius: 6px 0 0 6px;
+  box-shadow: inset 0.35rem 0 0 var(--level);
+  padding-left: 1rem;
+}
+
+.hours td:last-child {
+  border-radius: 0 6px 6px 0;
+  padding: 0.2rem 0.3rem;
+}
+
+.hours .chip {
+  display: inline-block;
+  min-width: 4.25rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 4px;
+  background: var(--level);
+  color: var(--level-ink);
+  font-weight: 600;
+  text-align: center;
+}
+
+.hours tr.cheap {
+  --level: var(--cheap);
+  --level-ink: var(--on-strong);
+}
+
+.hours tr.mid {
+  --level: var(--mid);
+  --level-ink: var(--ink-fixed);
+}
+
+.hours tr.expensive {
+  --level: var(--expensive);
+  --level-ink: var(--on-strong);
+}
+
+.hours tr.past {
+  opacity: 0.45;
+}
+
+.hours tr.current td {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--level) 48%, var(--paper));
+}
+
+/* Settings */
+
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+}
+
+.field select,
+.field input[type="time"] {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 0.35rem 0.5rem;
+  min-height: 2.5rem;
+}
+
+.toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.toggle input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--ink);
+  flex: none;
+}
+
+.field input[type="time"]:disabled {
+  opacity: 0.4;
+}
+
+.hint {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+  max-width: 60ch;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.actions button {
+  border: 1px solid var(--ink);
+  background: transparent;
+  border-radius: 6px;
+  padding: 0.55rem 1rem;
+  cursor: pointer;
+}
+
+.actions .primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.actions .quiet {
+  border-color: transparent;
+  color: var(--ink-soft);
+  text-decoration: underline;
+}
+
+.actions button:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.status {
+  min-height: 1.5rem;
+  margin: 0.75rem 0 0;
+}
+
+.status.error {
+  color: var(--expensive);
+}
+
+.footer {
+  margin-top: 2.5rem;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}

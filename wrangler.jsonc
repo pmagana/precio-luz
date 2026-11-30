@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "precio-luz",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  // Omit "id" so wrangler provisions the namespace on first deploy.
+  "kv_namespaces": [{ "binding": "KV" }],
+  // Every 15 minutes: the cron decides which subscriptions are due.
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": {
+    // Public VAPID key (base64url). Generate with `npm run vapid`.
+    "VAPID_PUBLIC_KEY": "",
+    // Contact for push services: the deployed URL or a mailto: address.
+    "VAPID_SUBJECT": ""
+  },
+  "observability": { "enabled": true }
+}

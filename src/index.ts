@@ -1,0 +1,148 @@
+import type { Env } from "./env";
+import { buildMessage, deliver, loadVapid, runScheduled } from "./notify";
+import {
+  DEFAULT_PREFERENCES,
+  deleteSubscription,
+  getDayPrices,
+  getSubscription,
+  MAX_WINDOW_HOURS,
+  putSubscription,
+  validatePreferences,
+  validateSubscription,
+} from "./store";
+import { addDays, formatDayLabel, isIsoDate, madridNow } from "./time";
+import { bestWindows, firstUpcomingIndex, summarize } from "./windows";
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const body = await request.json();
+    return typeof body === "object" && body !== null ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function handlePrices(url: URL, env: Env): Promise<Response> {
+  const today = madridNow(new Date()).date;
+  const requested = url.searchParams.get("date") ?? "today";
+  const date =
+    requested === "today" ? today : requested === "tomorrow" ? addDays(today, 1) : requested;
+  if (!isIsoDate(date)) return json({ error: "invalid_date" }, 400);
+
+  const hours = Number(url.searchParams.get("hours") ?? DEFAULT_PREFERENCES.maxWindowHours);
+  const maxHours = Number.isInteger(hours) ? Math.min(Math.max(hours, 1), MAX_WINDOW_HOURS) : 3;
+
+  const prices = await getDayPrices(env, date);
+  if (!prices) return json({ error: "not_available", date }, 404);
+
+  // upcoming=1 limits windows to hours that have not started yet.
+  const fromIndex =
+    url.searchParams.get("upcoming") === "1" ? firstUpcomingIndex(prices.slots, Date.now()) : 0;
+
+  return json({
+    date,
+    label: formatDayLabel(date),
+    slots: prices.slots,
+    windows: bestWindows(prices.slots, maxHours, fromIndex),
+    summary: summarize(prices.slots),
+  });
+}
+
+async function handleSubscribe(request: Request, env: Env): Promise<Response> {
+  const body = await readJson(request);
+  const subscription = validateSubscription(body?.subscription);
+  const prefs = validatePreferences(body?.prefs);
+  if (!subscription || !prefs) return json({ error: "invalid_body" }, 400);
+
+  const existing = await getSubscription(env, subscription.endpoint);
+  await putSubscription(env, {
+    ...existing,
+    subscription,
+    prefs,
+    createdAt: existing?.createdAt ?? new Date().toISOString(),
+  });
+  return json({ ok: true });
+}
+
+async function handleUnsubscribe(request: Request, env: Env): Promise<Response> {
+  const body = await readJson(request);
+  if (typeof body?.endpoint !== "string") return json({ error: "invalid_body" }, 400);
+  await deleteSubscription(env, body.endpoint);
+  return json({ ok: true });
+}
+
+/** Sends a sample notification right away so the user can check delivery. */
+async function handleTest(request: Request, env: Env): Promise<Response> {
+  const body = await readJson(request);
+  if (typeof body?.endpoint !== "string") return json({ error: "invalid_body" }, 400);
+  const record = await getSubscription(env, body.endpoint);
+  if (!record) return json({ error: "not_subscribed" }, 404);
+  const vapid = loadVapid(env);
+  if (!vapid) return json({ error: "vapid_not_configured" }, 500);
+
+  const now = new Date();
+  const local = madridNow(now);
+  const maxHours = record.prefs.maxWindowHours;
+  const today = await getDayPrices(env, local.date);
+  const tomorrow = await getDayPrices(env, addDays(local.date, 1));
+  const message = (tomorrow && buildMessage("evening", tomorrow, maxHours, now.getTime())) ??
+    (today && buildMessage("morning", today, maxHours, now.getTime())) ?? {
+      title: "Precio de la luz",
+      body: "Las notificaciones funcionan.",
+      tag: "test",
+      url: "/",
+    };
+
+  const result = await deliver(vapid, record.subscription, message, 600, "test");
+  if (result === "gone") await deleteSubscription(env, record.subscription.endpoint);
+  return json({ result }, result === "ok" ? 200 : 502);
+}
+
+async function handleApi(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const route = `${request.method} ${url.pathname}`;
+  switch (route) {
+    case "GET /api/config":
+      return json({
+        vapidPublicKey: env.VAPID_PUBLIC_KEY,
+        maxWindowHours: MAX_WINDOW_HOURS,
+        defaults: DEFAULT_PREFERENCES,
+      });
+    case "GET /api/prices":
+      return handlePrices(url, env);
+    case "PUT /api/subscription":
+      return handleSubscribe(request, env);
+    case "DELETE /api/subscription":
+      return handleUnsubscribe(request, env);
+    case "POST /api/test":
+      return handleTest(request, env);
+    default:
+      return json({ error: "not_found" }, 404);
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/api/")) {
+      try {
+        return await handleApi(request, env);
+      } catch (error) {
+        console.error("API error", error);
+        return json({ error: "internal_error" }, 500);
+      }
+    }
+    return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runScheduled(env, new Date(controller.scheduledTime)));
+  },
+} satisfies ExportedHandler<Env>;

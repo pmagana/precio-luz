@@ -1,0 +1,167 @@
+import type { Env } from "./env";
+import type { DayPrices } from "./prices";
+import {
+  deleteSubscription,
+  getDayPrices,
+  getSubscriptionByKey,
+  listSubscriptionKeys,
+  putSubscription,
+  type SubscriptionRecord,
+} from "./store";
+import { addDays, formatDayLabel, type LocalNow, madridNow, parseTime } from "./time";
+import { type PushSubscriptionData, sendPush, type VapidKeys } from "./webpush";
+import { bestWindows, firstUpcomingIndex, summarize } from "./windows";
+
+export type NotificationKind = "evening" | "morning";
+
+/** How long after the configured morning time a missed run may still send. */
+const MORNING_GRACE_MINUTES = 180;
+
+export interface PushMessage {
+  title: string;
+  body: string;
+  tag: string;
+  url: string;
+}
+
+export type DeliveryResult = "ok" | "gone" | "failed";
+
+export function formatPrice(price: number): string {
+  const value = price.toLocaleString("es-ES", {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  });
+  return `${value} €/kWh`;
+}
+
+/** Notifications whose local time has arrived and that were not sent today. */
+export function dueNotifications(record: SubscriptionRecord, now: LocalNow): NotificationKind[] {
+  const due: NotificationKind[] = [];
+  const evening = record.prefs.eveningTime ? parseTime(record.prefs.eveningTime) : null;
+  if (evening !== null && now.minutes >= evening && record.lastEvening !== now.date) {
+    due.push("evening");
+  }
+  const morning = record.prefs.morningTime ? parseTime(record.prefs.morningTime) : null;
+  if (
+    morning !== null &&
+    now.minutes >= morning &&
+    now.minutes < morning + MORNING_GRACE_MINUTES &&
+    record.lastMorning !== now.date
+  ) {
+    due.push("morning");
+  }
+  return due;
+}
+
+/**
+ * Builds the notification text. Evening messages cover the whole next day;
+ * morning messages only cover hours that have not started yet.
+ */
+export function buildMessage(
+  kind: NotificationKind,
+  prices: DayPrices,
+  maxWindowHours: number,
+  now: number,
+): PushMessage | null {
+  const fromIndex = kind === "morning" ? firstUpcomingIndex(prices.slots, now) : 0;
+  const windows = bestWindows(prices.slots, maxWindowHours, fromIndex);
+  if (windows.length === 0) return null;
+
+  const summary = summarize(prices.slots);
+  const lines = windows.map(
+    (window) =>
+      `${window.hours} h: ${window.startLabel}–${window.endLabel} · ${formatPrice(window.average)}`,
+  );
+  lines.push(
+    `Media ${formatPrice(summary.average)} · máx. ${formatPrice(summary.max.price)} a las ${summary.max.startLabel}`,
+  );
+
+  const day = kind === "evening" ? "Mañana" : "Hoy";
+  return {
+    title: `${day}, ${formatDayLabel(prices.date)}: mejores horas`,
+    body: lines.join("\n"),
+    tag: `prices-${prices.date}`,
+    url: `/?date=${prices.date}`,
+  };
+}
+
+export function loadVapid(env: Env): VapidKeys | null {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return null;
+  return {
+    publicKey: env.VAPID_PUBLIC_KEY,
+    privateKeyJwk: JSON.parse(env.VAPID_PRIVATE_KEY) as JsonWebKey,
+    subject: env.VAPID_SUBJECT,
+  };
+}
+
+export async function deliver(
+  vapid: VapidKeys,
+  subscription: PushSubscriptionData,
+  message: PushMessage,
+  ttl: number,
+  topic: string,
+): Promise<DeliveryResult> {
+  try {
+    const response = await sendPush(subscription, JSON.stringify(message), vapid, { ttl, topic });
+    if (response.ok) return "ok";
+    if (response.status === 404 || response.status === 410) return "gone";
+    console.error(`Push rejected with HTTP ${response.status}: ${await response.text()}`);
+  } catch (error) {
+    console.error("Push request failed", error);
+  }
+  return "failed";
+}
+
+/** Cron entry point: sends every notification that is due. */
+export async function runScheduled(env: Env, now: Date): Promise<void> {
+  const vapid = loadVapid(env);
+  if (!vapid) {
+    console.error("VAPID keys are not configured; skipping notifications");
+    return;
+  }
+
+  const local = madridNow(now);
+  const pricesByDate = new Map<string, Promise<DayPrices | null>>();
+  const pricesFor = (date: string) => {
+    if (!pricesByDate.has(date)) pricesByDate.set(date, getDayPrices(env, date));
+    return pricesByDate.get(date)!;
+  };
+
+  for (const key of await listSubscriptionKeys(env)) {
+    const record = await getSubscriptionByKey(env, key);
+    if (!record) continue;
+
+    const sent: NotificationKind[] = [];
+    let gone = false;
+    for (const kind of dueNotifications(record, local)) {
+      const date = kind === "evening" ? addDays(local.date, 1) : local.date;
+      // Tomorrow's prices appear around 20:15; until then, retry on later runs.
+      const prices = await pricesFor(date);
+      if (!prices) continue;
+
+      const message = buildMessage(kind, prices, record.prefs.maxWindowHours, now.getTime());
+      if (message) {
+        const ttl = kind === "evening" ? 12 * 3600 : 4 * 3600;
+        const result = await deliver(vapid, record.subscription, message, ttl, kind);
+        if (result === "gone") {
+          gone = true;
+          break;
+        }
+        if (result === "failed") continue;
+      }
+      sent.push(kind);
+    }
+
+    if (gone) {
+      await deleteSubscription(env, record.subscription.endpoint);
+      continue;
+    }
+    if (sent.length > 0) {
+      // Re-read so preference changes made during this run are not lost.
+      const latest = (await getSubscriptionByKey(env, key)) ?? record;
+      if (sent.includes("evening")) latest.lastEvening = local.date;
+      if (sent.includes("morning")) latest.lastMorning = local.date;
+      await putSubscription(env, latest);
+    }
+  }
+}

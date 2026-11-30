@@ -14,9 +14,9 @@
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
     // Public VAPID key (base64url). Generate with `npm run vapid`.
-    "VAPID_PUBLIC_KEY": "",
+    "VAPID_PUBLIC_KEY": "BDYXikcGKt1D0D5hykqMnvgFjciijQYGEkv2f1XvMZrsmvXHT7gSjLHjM-PWZ4Lr5aPrSDLFVlJyb5y1CgZ-Ll4",
     // Contact for push services: the deployed URL or a mailto: address.
-    "VAPID_SUBJECT": ""
+    "VAPID_SUBJECT": "https://pmagana.github.io/precio-luz/"
   },
   "observability": { "enabled": true }
 }

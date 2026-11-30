@@ -1,3 +1,4 @@
+import packageJson from "../package.json";
 import type { Env } from "./env";
 import { buildMessage, deliver, loadVapid, runScheduled } from "./notify";
 import {
@@ -111,6 +112,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   switch (route) {
     case "GET /api/config":
       return json({
+        version: packageJson.version,
         vapidPublicKey: env.VAPID_PUBLIC_KEY,
         maxWindowHours: MAX_WINDOW_HOURS,
         defaults: DEFAULT_PREFERENCES,

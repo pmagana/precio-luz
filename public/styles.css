@@ -112,6 +112,76 @@ input {
   color: var(--paper);
 }
 
+/* Install banner */
+
+.install {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.6rem 0.8rem;
+  align-items: start;
+  margin: 0.25rem 0 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.install[hidden] {
+  display: none;
+}
+
+.install-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 10px;
+}
+
+.install-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.install-message {
+  margin: 0.1rem 0 0;
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+
+.share-glyph {
+  display: inline-block;
+  padding: 0 0.3rem;
+  border: 1px solid var(--ink-soft);
+  border-radius: 4px;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.install-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.install-actions button {
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  padding: 0.45rem 0.9rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.install-actions .primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.install-actions .quiet {
+  border-color: transparent;
+  color: var(--ink-soft);
+}
+
 /* Headline and chart */
 
 .today {
@@ -310,6 +380,23 @@ input {
 .empty {
   color: var(--ink-soft);
   margin: 0;
+}
+
+.windows li.empty {
+  display: block;
+}
+
+.empty-detail {
+  margin: -0.5rem 0 0;
+  color: var(--ink-soft);
+  max-width: 40ch;
+}
+
+/* Without prices there is nothing to chart or list. */
+.no-data .chart-wrap,
+.no-data #windows-block,
+.no-data #hours-block {
+  display: none;
 }
 
 /* Hours table: each row is tinted with its price level, the price sits on a solid chip. */
@@ -584,4 +671,30 @@ input {
   margin-top: 2.5rem;
   font-size: 0.8125rem;
   color: var(--ink-soft);
+}
+
+.footer p {
+  margin: 0;
+}
+
+.reload {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.update-note {
+  margin: 0.75rem 0 0;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.reload:disabled {
+  cursor: progress;
 }

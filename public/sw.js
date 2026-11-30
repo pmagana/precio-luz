@@ -1,4 +1,4 @@
-const CACHE = "precio-luz-v2";
+const CACHE = "precio-luz-0.2.1";
 const APP_SHELL = [
   "/",
   "/index.html",

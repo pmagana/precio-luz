@@ -43,6 +43,17 @@ Trigger the cron locally with `curl "http://localhost:8787/__scheduled?cron=*/15
 
 Keep the same VAPID keys once people have subscribed: changing them invalidates every subscription.
 
+## Releasing a new version
+
+```bash
+npm version patch   # or minor / major: bumps package.json, the PWA version and the SW cache, then commits and tags
+npm run deploy
+command git push --follow-tags
+```
+
+The app shows its version next to "Recargar la app" and, when the deployed version differs,
+tells the user to reload.
+
 ## Landing page (GitHub Pages)
 
 `site/` holds a static landing page with an "Abrir la app" button. `.github/workflows/pages.yml`

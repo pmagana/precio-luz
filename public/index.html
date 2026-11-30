@@ -30,9 +30,22 @@
         </div>
       </header>
 
+      <aside class="install" id="install-banner" aria-labelledby="install-title" hidden>
+        <img class="install-icon" src="/icons/icon-192.png" alt="" width="44" height="44" />
+        <div class="install-text">
+          <p class="install-title" id="install-title">Instala Precio de la luz</p>
+          <p class="install-message" id="install-message"></p>
+        </div>
+        <div class="install-actions">
+          <button type="button" class="primary" id="install-accept">Instalar</button>
+          <button type="button" class="quiet" id="install-dismiss">Ahora no</button>
+        </div>
+      </aside>
+
       <section class="today" aria-live="polite">
         <p class="date" id="date-label"></p>
         <h2 class="headline" id="headline">Cargando precios…</h2>
+        <p class="empty-detail" id="empty-detail" hidden></p>
         <figure class="chart-wrap">
           <svg id="chart" class="chart" viewBox="0 0 240 132" role="img" aria-label="Precio por hora"></svg>
           <figcaption class="legend">
@@ -50,7 +63,7 @@
         <p class="summary" id="summary"></p>
       </section>
 
-      <section class="block">
+      <section class="block" id="hours-block">
         <h2>Todas las horas</h2>
         <table class="hours">
           <thead>
@@ -104,7 +117,9 @@
       </section>
 
       <footer class="footer">
-        Precios PVPC 2.0TD de Red Eléctrica (REE), impuestos no incluidos.
+        <p>Precios PVPC 2.0TD de Red Eléctrica (REE), impuestos no incluidos.</p>
+        <p class="update-note" id="update-note" hidden></p>
+        <button type="button" class="reload" id="reload">Recargar la app</button>
       </footer>
     </main>
     <script src="/app.js" type="module"></script>

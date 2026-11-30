@@ -1,6 +1,6 @@
 {
   "name": "precio-luz",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "private": true,
   "description": "PWA with push notifications about Spanish PVPC electricity prices.",
   "type": "module",
@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "vapid": "node scripts/generate-vapid.mjs",
-    "icons": "node scripts/generate-icons.mjs"
+    "icons": "node scripts/generate-icons.mjs",
+    "version": "node scripts/sync-version.mjs && git add public/app.js public/sw.js"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261129.1",

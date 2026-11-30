@@ -1,3 +1,4 @@
+const APP_VERSION = "0.2.1";
 const PREFS_KEY = "precio-luz:prefs";
 const FALLBACK_CONFIG = {
   vapidPublicKey: "",
@@ -281,10 +282,14 @@ function renderHours(data, slotLevels, currentIndex) {
   });
 }
 
+/** Shows only a message: the chart, windows and hours table are hidden. */
 function renderEmpty(message, detail) {
+  document.body.classList.add("no-data");
   $("headline").textContent = message;
+  $("empty-detail").textContent = detail;
+  $("empty-detail").hidden = !detail;
   $("chart").replaceChildren();
-  $("windows").replaceChildren(el("li", { class: "empty" }, detail));
+  $("windows").replaceChildren();
   $("summary").textContent = "";
   $("hours").replaceChildren();
 }
@@ -326,6 +331,8 @@ async function render() {
     return;
   }
 
+  document.body.classList.remove("no-data");
+  $("empty-detail").hidden = true;
   const now = Date.now();
   const slotLevels = levels(data.slots);
   const currentIndex =
@@ -563,6 +570,109 @@ async function disableNotifications() {
   setStatus("Avisos desactivados.");
 }
 
+// ---------- Install banner ----------
+
+const INSTALL_DISMISSED_KEY = "precio-luz:install-dismissed";
+const INSTALL_SNOOZE_MS = 30 * 24 * HOUR_MS;
+let deferredInstallPrompt = null;
+let installBannerReady = false;
+
+// Registered at load time: the browser may fire this before init() finishes.
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  if (installBannerReady) showInstallBanner("prompt");
+});
+
+function installSnoozed() {
+  const dismissedAt = Number(readStorage(INSTALL_DISMISSED_KEY));
+  return Number.isFinite(dismissedAt) && Date.now() - dismissedAt < INSTALL_SNOOZE_MS;
+}
+
+function hideInstallBanner() {
+  $("install-banner").hidden = true;
+}
+
+/**
+ * Suggests installing the app. Chromium browsers offer a real install prompt;
+ * iOS has none, so the banner explains the Share > Add to Home Screen steps.
+ */
+function showInstallBanner(mode) {
+  if (isStandalone() || installSnoozed()) return;
+  const message = $("install-message");
+  message.replaceChildren();
+  if (mode === "ios") {
+    message.append(
+      "En Safari, pulsa Compartir ",
+      el("span", { class: "share-glyph", "aria-label": "(el cuadrado con una flecha hacia arriba)" }, "⬆︎"),
+      " y luego «Añadir a pantalla de inicio». Así podrás recibir los avisos.",
+    );
+    $("install-accept").hidden = true;
+    $("install-dismiss").textContent = "Entendido";
+  } else {
+    message.textContent = "Ábrela como una app, sin pestañas, y recibe los avisos de las horas baratas.";
+    $("install-accept").hidden = false;
+    $("install-dismiss").textContent = "Ahora no";
+  }
+  $("install-banner").hidden = false;
+}
+
+function setupInstallBanner() {
+  installBannerReady = true;
+  if (deferredInstallPrompt) showInstallBanner("prompt");
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    hideInstallBanner();
+  });
+  $("install-accept").addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    hideInstallBanner();
+    if (outcome === "dismissed") writeStorage(INSTALL_DISMISSED_KEY, Date.now());
+  });
+  $("install-dismiss").addEventListener("click", () => {
+    writeStorage(INSTALL_DISMISSED_KEY, Date.now());
+    hideInstallBanner();
+  });
+  if (isIos()) showInstallBanner("ios");
+}
+
+// ---------- Version and reload ----------
+
+function renderVersion() {
+  $("reload").textContent = `Recargar la app (v${APP_VERSION})`;
+  const latest = state.config.version;
+  const note = $("update-note");
+  note.hidden = !latest || latest === APP_VERSION;
+  note.textContent = note.hidden ? "" : `Hay una versión nueva (v${latest}). Recarga para usarla.`;
+}
+
+// ---------- Reload ----------
+
+/**
+ * Fetches the latest deployed version: asks the browser to update the service
+ * worker and drops its caches before reloading. The worker is not unregistered,
+ * because that would also cancel the push subscription.
+ */
+async function forceReload(button) {
+  button.disabled = true;
+  button.textContent = "Recargando…";
+  try {
+    if ("serviceWorker" in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registrations.map((registration) => registration.update().catch(() => {})));
+    }
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+    }
+  } finally {
+    location.reload();
+  }
+}
+
 // ---------- Start ----------
 
 async function init() {
@@ -592,6 +702,9 @@ async function init() {
   for (const id of ["max-hours", "evening-enabled", "evening-time", "morning-enabled", "morning-time"]) {
     $(id).addEventListener("change", onPrefsChange);
   }
+  renderVersion();
+  setupInstallBanner();
+  $("reload").addEventListener("click", (event) => forceReload(event.currentTarget));
   $("enable").addEventListener("click", (event) => withBusy(event.currentTarget, enableNotifications));
   $("test").addEventListener("click", (event) => withBusy(event.currentTarget, sendTest));
   $("disable").addEventListener("click", (event) => withBusy(event.currentTarget, disableNotifications));

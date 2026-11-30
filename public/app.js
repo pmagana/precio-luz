@@ -156,6 +156,31 @@ function bandLabel(chart, window, center, maxWidth) {
   return label;
 }
 
+const BAR_VALUE_SIZE = 6;
+
+/**
+ * Price written vertically on a bar: inside its top end when the bar is tall
+ * enough, otherwise just above it.
+ */
+function barValue(price, centerX, barTop, barHeight, level, isPast) {
+  const inside = barHeight >= 16;
+  const y = inside ? barTop + 1.5 : barTop - 1.5;
+  // Rotated glyphs sit left of the baseline; shift right to centre them on the bar.
+  const x = centerX + BAR_VALUE_SIZE * 0.35;
+  return el(
+    "svg:text",
+    {
+      class: `bar-value ${inside ? `inside ${level}` : "outside"}${isPast ? " past" : ""}`,
+      x,
+      y,
+      "text-anchor": inside ? "end" : "start",
+      transform: `rotate(-90 ${x} ${y})`,
+      "aria-hidden": "true",
+    },
+    priceFormat.format(price),
+  );
+}
+
 function renderChart(data, slotLevels, currentIndex) {
   const chart = $("chart");
   chart.replaceChildren();
@@ -185,7 +210,7 @@ function renderChart(data, slotLevels, currentIndex) {
       rx: 1,
     });
     bar.append(el("svg:title", {}, `${slot.startLabel}–${slot.endLabel}: ${formatPrice(slot.price)}`));
-    chart.append(bar);
+    chart.append(bar, barValue(slot.price, index * width + width / 2, bottom - height, height, slotLevels[index], isPast));
 
     if (index === currentIndex) {
       chart.append(
@@ -331,33 +356,84 @@ function selectDay(day) {
 
 // ---------- Preferences ----------
 
+/** Selectable notification times; the cron runs every 15 minutes. */
+const TIME_RANGES = {
+  evening: { from: "20:30", to: "23:45" },
+  morning: { from: "05:00", to: "12:00" },
+};
+
+function toMinutes(time) {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+function toTime(minutes) {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** Fills a time select with 15-minute steps and selects the closest allowed value. */
+function fillTimeSelect(select, range, value) {
+  const from = toMinutes(range.from);
+  const to = toMinutes(range.to);
+  select.replaceChildren();
+  for (let minutes = from; minutes <= to; minutes += 15) {
+    select.append(el("option", { value: toTime(minutes) }, toTime(minutes)));
+  }
+  const wanted = Math.round(toMinutes(value) / 15) * 15;
+  select.value = toTime(Math.min(Math.max(wanted, from), to));
+}
+
 function readPrefsForm() {
+  const checked = document.querySelector('input[name="max-hours"]:checked');
   return {
-    maxWindowHours: Number($("max-hours").value),
-    eveningTime: $("evening-enabled").checked ? $("evening-time").value || null : null,
-    morningTime: $("morning-enabled").checked ? $("morning-time").value || null : null,
+    maxWindowHours: Number(checked?.value ?? state.config.defaults.maxWindowHours),
+    eveningTime: $("evening-enabled").checked ? $("evening-time").value : null,
+    morningTime: $("morning-enabled").checked ? $("morning-time").value : null,
   };
 }
 
 function fillPrefsForm(prefs) {
-  const select = $("max-hours");
-  select.replaceChildren();
+  const chips = $("max-hours");
+  chips.replaceChildren();
   for (let hours = 1; hours <= state.config.maxWindowHours; hours++) {
-    select.append(el("option", { value: hours }, hours === 1 ? "1 hora" : `${hours} horas`));
+    const id = `max-hours-${hours}`;
+    const input = el("input", { type: "radio", name: "max-hours", id, value: hours });
+    input.checked = hours === prefs.maxWindowHours;
+    chips.append(
+      input,
+      el("label", { for: id, "aria-label": hours === 1 ? "1 hora" : `${hours} horas` }, String(hours)),
+    );
   }
-  select.value = String(prefs.maxWindowHours);
+  chips.append(el("span", { class: "chips-unit", "aria-hidden": "true" }, "h"));
 
   const { defaults } = state.config;
   $("evening-enabled").checked = prefs.eveningTime !== null;
-  $("evening-time").value = prefs.eveningTime ?? defaults.eveningTime;
+  fillTimeSelect($("evening-time"), TIME_RANGES.evening, prefs.eveningTime ?? defaults.eveningTime);
   $("morning-enabled").checked = prefs.morningTime !== null;
-  $("morning-time").value = prefs.morningTime ?? defaults.morningTime;
+  fillTimeSelect($("morning-time"), TIME_RANGES.morning, prefs.morningTime ?? defaults.morningTime);
   syncTimeInputs();
 }
 
 function syncTimeInputs() {
-  $("evening-time").disabled = !$("evening-enabled").checked;
-  $("morning-time").disabled = !$("morning-enabled").checked;
+  $("evening-time").hidden = !$("evening-enabled").checked;
+  $("morning-time").hidden = !$("morning-enabled").checked;
+}
+
+/** One sentence describing what the user will receive. */
+function renderPrefsSummary() {
+  const { maxWindowHours: hours, eveningTime, morningTime } = state.prefs;
+  const windows = hours === 1 ? "la hora más barata" : `las mejores franjas de 1 a ${hours} horas`;
+  const parts = [];
+  if (eveningTime) parts.push(`a las ${eveningTime} ${windows} de mañana`);
+  if (morningTime) parts.push(`a las ${morningTime} ${parts.length ? (hours === 1 ? "la" : "las") : windows} de lo que queda del día`);
+
+  let text;
+  if (parts.length === 0) text = "Con los dos avisos apagados no recibirás nada.";
+  else {
+    const body = parts.join(", y ");
+    text = state.subscription ? `Te enviaremos ${body}.` : `Cuando actives los avisos, te enviaremos ${body}.`;
+  }
+  $("prefs-summary").textContent = text;
 }
 
 async function onPrefsChange() {
@@ -365,6 +441,7 @@ async function onPrefsChange() {
   const previousHours = state.prefs.maxWindowHours;
   state.prefs = readPrefsForm();
   writeStorage(PREFS_KEY, state.prefs);
+  renderPrefsSummary();
   if (state.prefs.maxWindowHours !== previousHours) render();
   if (state.subscription) {
     try {
@@ -410,6 +487,7 @@ function renderSubscriptionState() {
   $("enable").hidden = subscribed;
   $("test").hidden = !subscribed;
   $("disable").hidden = !subscribed;
+  renderPrefsSummary();
 }
 
 async function withBusy(button, action) {
@@ -496,6 +574,9 @@ async function init() {
   }
   state.prefs = { ...state.config.defaults, ...readStorage(PREFS_KEY) };
   fillPrefsForm(state.prefs);
+  // The form may round stored times to the allowed range; keep what it shows.
+  state.prefs = readPrefsForm();
+  renderPrefsSummary();
 
   document.fonts?.ready.then(() => render());
 

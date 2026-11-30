@@ -66,27 +66,34 @@
           En iPhone y iPad, primero añade esta web a la pantalla de inicio (Compartir › Añadir a pantalla de inicio) y ábrela desde allí.
         </p>
 
-        <label class="field">
-          <span>Franjas de hasta</span>
-          <select id="max-hours"></select>
-        </label>
-
-        <div class="field toggle-field">
-          <label class="toggle">
-            <input type="checkbox" id="evening-enabled" />
-            <span>Avisarme por la noche con los precios de mañana</span>
-          </label>
-          <input type="time" id="evening-time" step="900" aria-label="Hora del aviso de la noche" />
+        <div class="setting">
+          <p class="setting-label" id="hours-label">Horas seguidas que necesitas</p>
+          <div class="chips" id="max-hours" role="radiogroup" aria-labelledby="hours-label"></div>
         </div>
-        <p class="hint">Los precios de mañana se publican hacia las 20:15. Si eliges una hora anterior, el aviso llega en cuanto estén.</p>
 
-        <div class="field toggle-field">
-          <label class="toggle">
-            <input type="checkbox" id="morning-enabled" />
-            <span>Avisarme por la mañana con lo que queda del día</span>
-          </label>
-          <input type="time" id="morning-time" step="900" aria-label="Hora del aviso de la mañana" />
+        <div class="setting">
+          <div class="setting-row">
+            <label class="setting-label" for="evening-enabled">
+              Aviso por la noche
+              <span class="setting-detail">Las mejores horas de mañana</span>
+            </label>
+            <input type="checkbox" role="switch" class="switch" id="evening-enabled" />
+          </div>
+          <select class="time-select" id="evening-time" aria-label="Hora del aviso de la noche"></select>
         </div>
+
+        <div class="setting">
+          <div class="setting-row">
+            <label class="setting-label" for="morning-enabled">
+              Aviso por la mañana
+              <span class="setting-detail">Las mejores horas de lo que queda del día</span>
+            </label>
+            <input type="checkbox" role="switch" class="switch" id="morning-enabled" />
+          </div>
+          <select class="time-select" id="morning-time" aria-label="Hora del aviso de la mañana"></select>
+        </div>
+
+        <p class="prefs-summary" id="prefs-summary"></p>
 
         <div class="actions">
           <button type="button" class="primary" id="enable">Activar avisos</button>

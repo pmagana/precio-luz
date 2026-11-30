@@ -175,6 +175,32 @@ input {
   opacity: 0.35;
 }
 
+.chart .bar-value {
+  font-family: "Barlow Condensed", "Barlow", sans-serif;
+  font-weight: 600;
+  font-size: 6px;
+  pointer-events: none;
+}
+
+.chart .bar-value.cheap,
+.chart .bar-value.expensive {
+  fill: var(--on-strong);
+}
+
+.chart .bar-value.mid {
+  fill: var(--ink-fixed);
+}
+
+.chart .bar-value.outside {
+  fill: var(--ink-soft);
+}
+
+/* Past bars are faded, so their values switch to ink to stay readable. */
+.chart .bar-value.past {
+  fill: var(--ink);
+  opacity: 0.6;
+}
+
 .chart .band {
   fill: var(--band);
 }
@@ -359,40 +385,152 @@ input {
 
 /* Settings */
 
-.field {
+.setting {
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.6rem 0;
 }
 
-.field select,
-.field input[type="time"] {
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  background: var(--surface);
-  padding: 0.35rem 0.5rem;
-  min-height: 2.5rem;
-}
-
-.toggle {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
+.setting-label {
+  margin: 0;
+  font-weight: 500;
   cursor: pointer;
 }
 
-.toggle input {
-  width: 1.15rem;
-  height: 1.15rem;
-  margin: 0.2rem 0 0;
-  accent-color: var(--ink);
-  flex: none;
+.setting-detail {
+  display: block;
+  font-weight: 400;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
 }
 
-.field input[type="time"]:disabled {
-  opacity: 0.4;
+/* Window length: radio buttons drawn as a row of chips. */
+
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+}
+
+.chips input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chips label {
+  flex: 1 1 0;
+  max-width: 2.75rem;
+  min-height: 2.5rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--surface);
+  font-family: "Barlow Condensed", "Barlow", sans-serif;
+  font-weight: 600;
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+
+.chips input:checked + label {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.chips input:focus-visible + label {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.chips-unit {
+  margin-left: 0.2rem;
+  color: var(--ink-soft);
+}
+
+/* On/off switch built on a checkbox. */
+
+.switch {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 3rem;
+  height: 1.75rem;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--rule);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s;
+}
+
+.switch:checked {
+  background: var(--cheap);
+}
+
+.switch:checked::after {
+  transform: translateX(1.25rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch::after {
+    transition: none;
+  }
+}
+
+/* Time: a native select restricted to 15-minute steps, styled as a chip. */
+
+.time-select {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  margin-top: 0.6rem;
+  padding: 0.3rem 2rem 0.3rem 0.85rem;
+  min-height: 2.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background-color: var(--surface);
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%),
+    linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%);
+  background-position: right 0.95rem center, right 0.65rem center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+  font-family: "Barlow Condensed", "Barlow", sans-serif;
+  font-weight: 600;
+  font-size: 1.375rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.time-select[hidden] {
+  display: none;
+}
+
+.prefs-summary {
+  margin: 1rem 0 0;
+  max-width: 60ch;
 }
 
 .hint {

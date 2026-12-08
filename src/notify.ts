@@ -10,12 +10,18 @@ import {
 } from "./store";
 import { addDays, formatDayLabel, type LocalNow, madridNow, parseTime } from "./time";
 import { type PushSubscriptionData, sendPush, type VapidKeys } from "./webpush";
-import { bestWindows, firstUpcomingIndex, summarize } from "./windows";
+import { bestWindows, type CheapRun, cheapRuns, firstUpcomingIndex, summarize } from "./windows";
 
 export type NotificationKind = "evening" | "morning";
 
 /** How long after the configured morning time a missed run may still send. */
 const MORNING_GRACE_MINUTES = 180;
+
+/** Cheap-run alerts are only sent between these local times (minutes). */
+const CHEAP_ALERT_FROM = 8 * 60;
+const CHEAP_ALERT_UNTIL = 23 * 60;
+/** A cheap-run alert may still go out one cron tick after the run starts. */
+const CHEAP_ALERT_GRACE_MS = 15 * 60_000;
 
 export interface PushMessage {
   title: string;
@@ -82,6 +88,35 @@ export function buildMessage(
     body: lines.join("\n"),
     tag: `prices-${prices.date}`,
     url: `/?date=${prices.date}`,
+  };
+}
+
+/** The cheap run to alert about now, if any (outside quiet hours, once per run). */
+export function dueCheapRun(
+  record: SubscriptionRecord,
+  prices: DayPrices,
+  now: number,
+  local: LocalNow,
+): CheapRun | null {
+  const lead = record.prefs.cheapAlert ?? null;
+  if (lead === null) return null;
+  if (local.minutes < CHEAP_ALERT_FROM || local.minutes >= CHEAP_ALERT_UNTIL) return null;
+  return (
+    cheapRuns(prices.slots).find(
+      (run) =>
+        now >= run.start - lead * 60_000 &&
+        now <= run.start + CHEAP_ALERT_GRACE_MS &&
+        record.lastCheapAlert !== run.start,
+    ) ?? null
+  );
+}
+
+export function cheapRunMessage(run: CheapRun, lead: number): PushMessage {
+  return {
+    title: lead === 0 ? "Empieza una franja barata" : `En ${lead} min empieza una franja barata`,
+    body: `${run.startLabel}–${run.endLabel} · ${formatPrice(run.average)} de media`,
+    tag: `cheap-${run.start}`,
+    url: "/",
   };
 }
 
@@ -152,15 +187,27 @@ export async function runScheduled(env: Env, now: Date): Promise<void> {
       sent.push(kind);
     }
 
+    let cheapAlerted: number | undefined;
+    const today = gone ? null : await pricesFor(local.date);
+    const run = today && dueCheapRun(record, today, now.getTime(), local);
+    if (run) {
+      const lead = record.prefs.cheapAlert ?? 0;
+      const ttl = Math.max(60, Math.round((run.start + 3_600_000 - now.getTime()) / 1000));
+      const result = await deliver(vapid, record.subscription, cheapRunMessage(run, lead), ttl, "cheap");
+      if (result === "gone") gone = true;
+      if (result === "ok") cheapAlerted = run.start;
+    }
+
     if (gone) {
       await deleteSubscription(env, record.subscription.endpoint);
       continue;
     }
-    if (sent.length > 0) {
+    if (sent.length > 0 || cheapAlerted !== undefined) {
       // Re-read so preference changes made during this run are not lost.
       const latest = (await getSubscriptionByKey(env, key)) ?? record;
       if (sent.includes("evening")) latest.lastEvening = local.date;
       if (sent.includes("morning")) latest.lastMorning = local.date;
+      if (cheapAlerted !== undefined) latest.lastCheapAlert = cheapAlerted;
       await putSubscription(env, latest);
     }
   }

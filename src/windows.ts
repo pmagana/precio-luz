@@ -65,3 +65,40 @@ export function firstUpcomingIndex(slots: PriceSlot[], now: number): number {
   const index = slots.findIndex((slot) => slot.start >= currentHourStart);
   return index === -1 ? slots.length : index;
 }
+
+/** Consecutive hours in the cheapest third of the day. */
+export interface CheapRun {
+  /** Start of the first hour, epoch milliseconds. */
+  start: number;
+  startLabel: string;
+  endLabel: string;
+  /** Average price in €/kWh. */
+  average: number;
+}
+
+/**
+ * Groups the day's cheap hours into runs. "Cheap" is the bottom third of the
+ * day's prices, the same rule the app uses to colour bars green (public/app.js).
+ */
+export function cheapRuns(slots: PriceSlot[]): CheapRun[] {
+  const sorted = slots.map((slot) => slot.price).sort((a, b) => a - b);
+  const threshold = sorted[Math.floor(sorted.length / 3)];
+  const runs: CheapRun[] = [];
+  let first = -1;
+  slots.forEach((slot, index) => {
+    const cheap = slot.price < threshold;
+    if (cheap && first === -1) first = index;
+    const runEnds = first !== -1 && (!cheap || index === slots.length - 1);
+    if (!runEnds) return;
+    const last = cheap ? index : index - 1;
+    const run = slots.slice(first, last + 1);
+    runs.push({
+      start: run[0].start,
+      startLabel: run[0].startLabel,
+      endLabel: run[run.length - 1].endLabel,
+      average: run.reduce((sum, item) => sum + item.price, 0) / run.length,
+    });
+    first = -1;
+  });
+  return runs;
+}

@@ -107,6 +107,21 @@
           <select class="time-select" id="morning-time" aria-label="Hora del aviso de la mañana"></select>
         </div>
 
+        <div class="setting">
+          <div class="setting-row">
+            <label class="setting-label" for="cheap-enabled">
+              Aviso cuando empiece una franja barata
+              <span class="setting-detail">Entre las 08:00 y las 23:00</span>
+            </label>
+            <input type="checkbox" role="switch" class="switch" id="cheap-enabled" />
+          </div>
+          <select class="time-select" id="cheap-lead" aria-label="Antelación del aviso de franja barata">
+            <option value="0">Al empezar</option>
+            <option value="15">15 min antes</option>
+            <option value="30">30 min antes</option>
+          </select>
+        </div>
+
         <p class="prefs-summary" id="prefs-summary"></p>
 
         <div class="actions">

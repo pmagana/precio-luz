@@ -1,4 +1,4 @@
-const APP_VERSION = "0.3.0";
+const APP_VERSION = "0.4.0";
 const PREFS_KEY = "precio-luz:prefs";
 const FALLBACK_CONFIG = {
   vapidPublicKey: "",
@@ -423,6 +423,7 @@ function readPrefsForm() {
     maxWindowHours: Number(checked?.value ?? state.config.defaults.maxWindowHours),
     eveningTime: $("evening-enabled").checked ? $("evening-time").value : null,
     morningTime: $("morning-enabled").checked ? $("morning-time").value : null,
+    cheapAlert: $("cheap-enabled").checked ? Number($("cheap-lead").value) : null,
   };
 }
 
@@ -445,26 +446,34 @@ function fillPrefsForm(prefs) {
   fillTimeSelect($("evening-time"), TIME_RANGES.evening, prefs.eveningTime ?? defaults.eveningTime);
   $("morning-enabled").checked = prefs.morningTime !== null;
   fillTimeSelect($("morning-time"), TIME_RANGES.morning, prefs.morningTime ?? defaults.morningTime);
+  $("cheap-enabled").checked = prefs.cheapAlert !== null;
+  $("cheap-lead").value = String(prefs.cheapAlert ?? 0);
   syncTimeInputs();
 }
 
 function syncTimeInputs() {
   $("evening-time").hidden = !$("evening-enabled").checked;
   $("morning-time").hidden = !$("morning-enabled").checked;
+  $("cheap-lead").hidden = !$("cheap-enabled").checked;
 }
 
 /** One sentence describing what the user will receive. */
 function renderPrefsSummary() {
-  const { maxWindowHours: hours, eveningTime, morningTime } = state.prefs;
+  const { maxWindowHours: hours, eveningTime, morningTime, cheapAlert } = state.prefs;
   const windows = hours === 1 ? "la hora más barata" : `las mejores franjas de 1 a ${hours} horas`;
   const parts = [];
   if (eveningTime) parts.push(`a las ${eveningTime} ${windows} de mañana`);
   if (morningTime) parts.push(`a las ${morningTime} ${parts.length ? (hours === 1 ? "la" : "las") : windows} de lo que queda del día`);
 
+  if (cheapAlert !== null) {
+    const when = cheapAlert === 0 ? "cuando empiece" : `${cheapAlert} minutos antes de que empiece`;
+    parts.push(`un aviso ${when} cada franja barata, entre las 08:00 y las 23:00`);
+  }
+
   let text;
-  if (parts.length === 0) text = "Con los dos avisos apagados no recibirás nada.";
+  if (parts.length === 0) text = "Con los avisos apagados no recibirás nada.";
   else {
-    const body = parts.join(", y ");
+    const body = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} y ${parts.at(-1)}` : parts[0];
     text = state.subscription ? `Te enviaremos ${body}.` : `Cuando actives los avisos, te enviaremos ${body}.`;
   }
   $("prefs-summary").textContent = text;
@@ -726,7 +735,7 @@ async function init() {
   for (const tab of document.querySelectorAll(".day-switch button")) {
     tab.addEventListener("click", () => selectDay(tab.dataset.day));
   }
-  for (const id of ["max-hours", "evening-enabled", "evening-time", "morning-enabled", "morning-time"]) {
+  for (const id of ["max-hours", "evening-enabled", "evening-time", "morning-enabled", "morning-time", "cheap-enabled", "cheap-lead"]) {
     $(id).addEventListener("change", onPrefsChange);
   }
   renderVersion();

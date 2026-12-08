@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/ree-2026-11-30.json";
-import { buildMessage, dueNotifications } from "../src/notify";
+import { buildMessage, dueCheapRun, dueNotifications } from "../src/notify";
 import { type DayPrices, parseReeResponse } from "../src/prices";
 import { DEFAULT_PREFERENCES, type SubscriptionRecord, validatePreferences } from "../src/store";
 import { addDays, madridNow } from "../src/time";
-import { bestWindows, firstUpcomingIndex, summarize } from "../src/windows";
+import { bestWindows, cheapRuns, firstUpcomingIndex, summarize } from "../src/windows";
 
 
 function loadDay(): DayPrices {
@@ -98,9 +98,37 @@ describe("dueNotifications", () => {
   });
 
   it("supports midnight and disabled notifications", () => {
-    const prefs = { maxWindowHours: 2, eveningTime: null, morningTime: "00:00" };
+    const prefs = { maxWindowHours: 2, eveningTime: null, morningTime: "00:00", cheapAlert: null };
     expect(dueNotifications(record({ prefs }), { date: "2026-11-30", minutes: 0 })).toEqual(["morning"]);
     expect(dueNotifications(record({ prefs }), { date: "2026-11-30", minutes: 23 * 60 })).toEqual([]);
+  });
+});
+
+describe("cheapRuns", () => {
+  it("groups consecutive hours in the cheapest third", () => {
+    expect(cheapRuns(loadDay().slots).map((run) => `${run.startLabel}-${run.endLabel}`)).toEqual([
+      "00:00-06:00",
+      "14:00-16:00",
+    ]);
+  });
+});
+
+describe("dueCheapRun", () => {
+  const at = (iso: string) => [Date.parse(iso), madridNow(new Date(iso))] as const;
+  const withLead = (cheapAlert: number | null, extra: Partial<SubscriptionRecord> = {}) =>
+    record({ prefs: { ...DEFAULT_PREFERENCES, cheapAlert }, ...extra });
+
+  it("alerts at the configured lead time, once per run", () => {
+    expect(dueCheapRun(withLead(0), loadDay(), ...at("2026-11-30T13:00:00Z"))?.startLabel).toBe("14:00");
+    expect(dueCheapRun(withLead(15), loadDay(), ...at("2026-11-30T12:45:00Z"))?.startLabel).toBe("14:00");
+    expect(dueCheapRun(withLead(15), loadDay(), ...at("2026-11-30T12:30:00Z"))).toBeNull();
+    const alerted = withLead(0, { lastCheapAlert: Date.parse("2026-11-30T13:00:00Z") });
+    expect(dueCheapRun(alerted, loadDay(), ...at("2026-11-30T13:00:00Z"))).toBeNull();
+  });
+
+  it("stays quiet at night and when disabled", () => {
+    expect(dueCheapRun(withLead(0), loadDay(), ...at("2026-11-29T23:00:00Z"))).toBeNull();
+    expect(dueCheapRun(withLead(null), loadDay(), ...at("2026-11-30T13:00:00Z"))).toBeNull();
   });
 });
 
@@ -129,5 +157,9 @@ describe("validatePreferences", () => {
     expect(validatePreferences({ ...DEFAULT_PREFERENCES, maxWindowHours: 0 })).toBeNull();
     expect(validatePreferences({ ...DEFAULT_PREFERENCES, eveningTime: "25:00" })).toBeNull();
     expect(validatePreferences({ ...DEFAULT_PREFERENCES, morningTime: null })).not.toBeNull();
+    expect(validatePreferences({ ...DEFAULT_PREFERENCES, cheapAlert: 15 })?.cheapAlert).toBe(15);
+    expect(validatePreferences({ ...DEFAULT_PREFERENCES, cheapAlert: 20 })).toBeNull();
+    const { cheapAlert: _omitted, ...legacy } = DEFAULT_PREFERENCES;
+    expect(validatePreferences(legacy)?.cheapAlert).toBeNull();
   });
 });

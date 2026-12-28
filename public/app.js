@@ -1,4 +1,4 @@
-const APP_VERSION = "0.6.1";
+const APP_VERSION = "0.6.2";
 const PREFS_KEY = "precio-luz:prefs";
 const FALLBACK_CONFIG = {
   vapidPublicKey: "",
@@ -680,15 +680,23 @@ function setupInstallBanner() {
 
 // ---------- Version and reload ----------
 
-function renderVersion() {
-  $("reload").textContent = `Recargar la app (v${APP_VERSION})`;
-  const latest = state.config.version;
-  const note = $("update-note");
-  note.hidden = !latest || latest === APP_VERSION;
-  note.textContent = note.hidden ? "" : `Hay una versión nueva (v${latest}). Recarga para usarla.`;
+/** Configuration of the deployed version; null when offline. */
+async function fetchConfig() {
+  try {
+    const response = await fetch("/api/config");
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
 }
 
-// ---------- Reload ----------
+/** Installed apps usually resume instead of reloading: get the new version, if any, or pick the day again. */
+async function onResume() {
+  if (document.visibilityState !== "visible") return;
+  const config = await fetchConfig();
+  if (config && config.version !== APP_VERSION) location.reload();
+  else selectDay(await latestDayWithPrices());
+}
 
 /**
  * Fetches the latest deployed version: asks the browser to update the service
@@ -715,12 +723,8 @@ async function forceReload(button) {
 // ---------- Start ----------
 
 async function init() {
-  try {
-    const response = await fetch("/api/config");
-    if (response.ok) state.config = await response.json();
-  } catch {
-    // Offline: keep the fallback configuration.
-  }
+  // Offline, keep the fallback configuration.
+  state.config = (await fetchConfig()) ?? state.config;
   state.prefs = { ...state.config.defaults, ...readStorage(PREFS_KEY) };
   fillPrefsForm(state.prefs);
   // The form may round stored times to the allowed range; keep what it shows.
@@ -741,17 +745,14 @@ async function init() {
   for (const id of ["max-hours", "evening-enabled", "evening-time", "morning-enabled", "morning-time", "cheap-enabled", "cheap-lead"]) {
     $(id).addEventListener("change", onPrefsChange);
   }
-  renderVersion();
+  $("reload").textContent = `Recargar la app (v${APP_VERSION})`;
   setupInstallBanner();
   setupChartTip();
   $("reload").addEventListener("click", (event) => forceReload(event.currentTarget));
   $("enable").addEventListener("click", (event) => withBusy(event.currentTarget, enableNotifications));
   $("test").addEventListener("click", (event) => withBusy(event.currentTarget, sendTest));
   $("disable").addEventListener("click", (event) => withBusy(event.currentTarget, disableNotifications));
-  // Installed apps usually resume instead of reloading, so pick the day again.
-  document.addEventListener("visibilitychange", async () => {
-    if (document.visibilityState === "visible") selectDay(await latestDayWithPrices());
-  });
+  document.addEventListener("visibilitychange", onResume);
 
   $("install-hint").hidden = !(isIos() && !isStandalone());
 

@@ -51,8 +51,8 @@ npm run deploy
 command git push --follow-tags
 ```
 
-The app shows its version next to "Recargar la app" and, when the deployed version differs,
-tells the user to reload.
+The app shows its version next to "Recargar la app" and reloads itself when the user returns to
+it and the deployed version differs.
 
 ## Landing page (GitHub Pages)
 

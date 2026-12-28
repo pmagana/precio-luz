@@ -46,16 +46,6 @@
         <p class="date" id="date-label"></p>
         <h2 class="headline" id="headline">Cargando precios…</h2>
         <p class="empty-detail" id="empty-detail" hidden></p>
-        <figure class="chart-wrap">
-          <div class="chart-tip" id="chart-tip" role="status" hidden></div>
-          <svg id="chart" class="chart" viewBox="0 0 240 132" role="img" aria-label="Precio por hora"></svg>
-          <figcaption class="legend">
-            <span><i class="swatch cheap"></i>Barata</span>
-            <span><i class="swatch mid"></i>Media</span>
-            <span><i class="swatch expensive"></i>Cara</span>
-            <span><i class="swatch band"></i>Mejor franja</span>
-          </figcaption>
-        </figure>
       </section>
 
       <section class="block" id="windows-block">
@@ -76,6 +66,16 @@
 
       <section class="block" id="hours-block">
         <h2>Todas las horas</h2>
+        <figure class="chart-wrap">
+          <div class="chart-tip" id="chart-tip" role="status" hidden></div>
+          <svg id="chart" class="chart" viewBox="0 0 240 132" role="img" aria-label="Precio por hora"></svg>
+          <figcaption class="legend">
+            <span><i class="swatch cheap"></i>Barata</span>
+            <span><i class="swatch mid"></i>Media</span>
+            <span><i class="swatch expensive"></i>Cara</span>
+            <span><i class="swatch band"></i>Mejor franja</span>
+          </figcaption>
+        </figure>
         <table class="hours">
           <thead>
             <tr><th scope="col">Hora</th><th scope="col">€/kWh</th></tr>

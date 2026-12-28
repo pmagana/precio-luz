@@ -220,7 +220,7 @@ input {
 
 .chart-wrap {
   position: relative;
-  margin: 0 -0.25rem;
+  margin: 0 -0.25rem 1.5rem;
 }
 
 .chart-tip {
@@ -422,7 +422,6 @@ input {
 }
 
 /* Without prices there is nothing to chart or list. */
-.no-data .chart-wrap,
 .no-data #windows-block,
 .no-data #reference-block,
 .no-data #hours-block {

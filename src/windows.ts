@@ -47,6 +47,17 @@ export function bestWindows(slots: PriceSlot[], maxHours: number, fromIndex = 0)
   return windows;
 }
 
+/** Windows starting before this local time get a daytime alternative. */
+const DAY_START = "08:00";
+
+/** Cheapest daytime window for each length whose best window starts overnight. */
+export function daytimeWindows(slots: PriceSlot[], windows: PriceWindow[]): PriceWindow[] {
+  const dayIndex = slots.findIndex((slot) => slot.startLabel >= DAY_START);
+  return bestWindows(slots, windows.length, dayIndex).filter(
+    (_, index) => windows[index].startIndex < dayIndex,
+  );
+}
+
 export function summarize(slots: PriceSlot[]): PriceSummary {
   let min = slots[0];
   let max = slots[0];

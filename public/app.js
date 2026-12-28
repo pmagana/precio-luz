@@ -1,4 +1,4 @@
-const APP_VERSION = "0.6.3";
+const APP_VERSION = "0.7.0";
 const PREFS_KEY = "precio-luz:prefs";
 const FALLBACK_CONFIG = {
   vapidPublicKey: "",
@@ -232,23 +232,24 @@ function renderChart(data, slotLevels, currentIndex) {
   );
 }
 
+function windowItem(window) {
+  return el(
+    "li",
+    { class: window.level },
+    el("span", { class: "length" }, `${window.hours} h`),
+    el("span", { class: "range" }, `${window.startLabel}–${window.endLabel}`),
+    el("span", { class: "chip" }, formatPrice(window.average)),
+  );
+}
+
 function renderWindows(data) {
   const list = $("windows");
-  list.replaceChildren();
+  list.replaceChildren(...data.windows.map(windowItem));
   if (data.windows.length === 0) {
     list.append(el("li", { class: "empty" }, "Ya no quedan franjas completas hoy."));
   }
-  for (const window of data.windows) {
-    list.append(
-      el(
-        "li",
-        { class: window.level },
-        el("span", { class: "length" }, `${window.hours} h`),
-        el("span", { class: "range" }, `${window.startLabel}–${window.endLabel}`),
-        el("span", { class: "chip" }, formatPrice(window.average)),
-      ),
-    );
-  }
+  $("daytime").hidden = data.daytimeWindows.length === 0;
+  $("daytime-windows").replaceChildren(...data.daytimeWindows.map(windowItem));
   const { summary } = data;
   $("summary").textContent =
     `Media del día ${formatPrice(summary.average)}. Lo más caro, a las ${summary.max.startLabel} (${formatPrice(summary.max.price)}).`;

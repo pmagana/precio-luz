@@ -15,7 +15,9 @@ import {
   bestWindows,
   type CheapRun,
   cheapRuns,
+  daytimeWindows,
   firstUpcomingIndex,
+  type PriceWindow,
   priceLevel,
   summarize,
 } from "./windows";
@@ -72,7 +74,8 @@ export function dueNotifications(record: SubscriptionRecord, now: LocalNow): Not
 
 /**
  * Builds the notification text. Evening messages cover the whole next day;
- * morning messages only cover hours that have not started yet.
+ * morning messages only cover hours that have not started yet. Overnight
+ * windows are followed by their daytime alternatives.
  */
 export function buildMessage(
   kind: NotificationKind,
@@ -87,10 +90,11 @@ export function buildMessage(
 
   const summary = summarize(prices.slots);
   const limits = thresholds ?? thirds(prices.slots.map((slot) => slot.price));
-  const lines = windows.map(
-    (window) =>
-      `${window.hours} h: ${window.startLabel}–${window.endLabel} · ${formatPrice(window.average)} (${LEVEL_WORDS[priceLevel(window.average, limits)]})`,
-  );
+  const line = (window: PriceWindow) =>
+    `${window.hours} h: ${window.startLabel}–${window.endLabel} · ${formatPrice(window.average)} (${LEVEL_WORDS[priceLevel(window.average, limits)]})`;
+  const lines = windows.map(line);
+  const daytime = daytimeWindows(prices.slots, windows);
+  if (daytime.length > 0) lines.push("De día:", ...daytime.map(line));
   lines.push(
     `Media ${formatPrice(summary.average)} · máx. ${formatPrice(summary.max.price)} a las ${summary.max.startLabel}`,
   );

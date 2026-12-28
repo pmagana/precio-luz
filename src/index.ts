@@ -14,7 +14,15 @@ import {
 } from "./store";
 import { thirds } from "./prices";
 import { addDays, formatDayLabel, isIsoDate, isRestDay, madridNow } from "./time";
-import { bestWindows, firstUpcomingIndex, priceLevel, priceLevels, summarize } from "./windows";
+import {
+  bestWindows,
+  daytimeWindows,
+  firstUpcomingIndex,
+  type PriceWindow,
+  priceLevel,
+  priceLevels,
+  summarize,
+} from "./windows";
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -51,6 +59,8 @@ async function handlePrices(url: URL, env: Env): Promise<Response> {
 
   const thresholds = await getThresholds(env, date);
   const limits = thresholds ?? thirds(prices.slots.map((slot) => slot.price));
+  const windows = bestWindows(prices.slots, maxHours, fromIndex);
+  const withLevel = (window: PriceWindow) => ({ ...window, level: priceLevel(window.average, limits) });
 
   return json({
     date,
@@ -59,10 +69,8 @@ async function handlePrices(url: URL, env: Env): Promise<Response> {
     thresholds,
     slots: prices.slots,
     levels: priceLevels(prices.slots, limits),
-    windows: bestWindows(prices.slots, maxHours, fromIndex).map((window) => ({
-      ...window,
-      level: priceLevel(window.average, limits),
-    })),
+    windows: windows.map(withLevel),
+    daytimeWindows: daytimeWindows(prices.slots, windows).map(withLevel),
     summary: summarize(prices.slots),
   });
 }

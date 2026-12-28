@@ -4,7 +4,7 @@ import { buildMessage, cheapRunMessage, dueCheapRun, dueNotifications } from "..
 import { type DayPrices, parseReeResponse, type PriceThresholds, thresholdsForDayKind } from "../src/prices";
 import { DEFAULT_PREFERENCES, type SubscriptionRecord, validatePreferences } from "../src/store";
 import { addDays, madridNow } from "../src/time";
-import { bestWindows, cheapRuns, firstUpcomingIndex, priceLevels, summarize } from "../src/windows";
+import { bestWindows, cheapRuns, daytimeWindows, firstUpcomingIndex, priceLevels, summarize } from "../src/windows";
 
 
 function loadDay(): DayPrices {
@@ -56,6 +56,29 @@ describe("bestWindows", () => {
 
   it("stops when the window no longer fits", () => {
     expect(bestWindows(loadDay().slots, 3, 22)).toHaveLength(2);
+  });
+});
+
+describe("daytimeWindows", () => {
+  const labels = (prices: number[], maxHours: number) => {
+    const slots = loadDay().slots.map((slot, hour) => ({ ...slot, price: prices[hour] ?? 0.3 }));
+    return daytimeWindows(slots, bestWindows(slots, maxHours)).map((w) => `${w.hours} ${w.startLabel}-${w.endLabel}`);
+  };
+
+  it("offers a daytime window only for lengths whose best one is overnight", () => {
+    const prices = Array(24).fill(0.3);
+    prices[3] = 0.1;
+    prices[14] = 0.15;
+    prices[15] = 0.15;
+    // The best hour is 03:00, but the best two hours are already 14:00-16:00.
+    expect(labels(prices, 2)).toEqual(["1 14:00-15:00"]);
+  });
+
+  it("offers nothing when the best windows are in the daytime", () => {
+    const prices = Array(24).fill(0.3);
+    prices[8] = 0.1;
+    prices[9] = 0.1;
+    expect(labels(prices, 2)).toEqual([]);
   });
 });
 
@@ -190,6 +213,9 @@ describe("buildMessage", () => {
       [
         "1 h: 01:00–02:00 · 0,173 €/kWh (barato)",
         "2 h: 01:00–03:00 · 0,173 €/kWh (barato)",
+        "De día:",
+        "1 h: 14:00–15:00 · 0,196 €/kWh (barato)",
+        "2 h: 14:00–16:00 · 0,204 €/kWh (barato)",
         "Media 0,254 €/kWh · máx. 0,385 €/kWh a las 19:00",
       ].join("\n"),
     );
@@ -198,6 +224,7 @@ describe("buildMessage", () => {
   it("skips past hours in the morning message", () => {
     const message = buildMessage("morning", loadDay(), null, 1, Date.parse("2026-11-30T08:30:00Z"));
     expect(message?.body.split("\n")[0]).toBe("1 h: 14:00–15:00 · 0,196 €/kWh (barato)");
+    expect(message?.body).not.toContain("De día");
   });
 
   it("rates each window against the recent thresholds", () => {

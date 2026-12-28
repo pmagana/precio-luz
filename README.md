@@ -7,6 +7,9 @@ notifications with the cheapest windows of 1 to N consecutive hours:
   around 20:15; if the notice time comes earlier, it is sent as soon as they are available.
 - **Morning notice** (default 07:30): today's best windows among the hours still ahead.
 
+In the app, today's windows start from the current hour on and may run into tomorrow once its
+prices are out.
+
 Windows that start before 08:00 come with the best daytime alternative of the same length.
 Optionally (on by default), the longest cheap run is added when it lasts longer than N hours.
 

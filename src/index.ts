@@ -16,6 +16,7 @@ import { thirds } from "./prices";
 import { addDays, formatDayLabel, isIsoDate, isRestDay, madridNow } from "./time";
 import {
   bestWindows,
+  cheapRuns,
   daytimeWindows,
   firstUpcomingIndex,
   longestCheapRuns,
@@ -50,17 +51,29 @@ async function handlePrices(url: URL, env: Env): Promise<Response> {
   const hours = Number(url.searchParams.get("hours") ?? DEFAULT_PREFERENCES.maxWindowHours);
   const maxHours = Number.isInteger(hours) ? Math.min(Math.max(hours, 1), MAX_WINDOW_HOURS) : 3;
 
-  const prices = await getDayPrices(env, date);
+  // upcoming=1 limits windows to those starting from the current hour on; they
+  // may run into the next day when its prices are already out.
+  const upcoming = url.searchParams.get("upcoming") === "1";
+  const [prices, next] = await Promise.all([
+    getDayPrices(env, date),
+    upcoming ? getDayPrices(env, addDays(date, 1)).catch(() => null) : null,
+  ]);
   if (!prices) return json({ error: "not_available", date }, 404);
-
-  // upcoming=1 limits windows to hours that have not started yet.
-  const fromIndex =
-    url.searchParams.get("upcoming") === "1" ? firstUpcomingIndex(prices.slots, Date.now()) : 0;
 
   const thresholds = await getThresholds(env, date);
   const limits = thresholds ?? thirds(prices.slots.map((slot) => slot.price));
-  const windows = bestWindows(prices.slots, maxHours, fromIndex);
+  const dayLevels = priceLevels(prices.slots, limits);
+  const dayLength = prices.slots.length;
+
+  const slots = [...prices.slots, ...(next?.slots ?? [])];
+  const levels = next
+    ? [...dayLevels, ...priceLevels(next.slots, await getThresholds(env, next.date))]
+    : dayLevels;
+  const fromIndex = upcoming ? firstUpcomingIndex(prices.slots, Date.now()) : 0;
+
+  const windows = bestWindows(slots, maxHours, fromIndex, dayLength);
   const withLevel = (window: PriceWindow) => ({ ...window, level: priceLevel(window.average, limits) });
+  const [run] = cheapRuns(slots.slice(fromIndex), levels.slice(fromIndex));
 
   return json({
     date,
@@ -68,10 +81,12 @@ async function handlePrices(url: URL, env: Env): Promise<Response> {
     restDay: isRestDay(date),
     thresholds,
     slots: prices.slots,
-    levels: priceLevels(prices.slots, limits),
+    levels: dayLevels,
+    // End of the cheap run in progress, which may be tomorrow.
+    cheapUntil: levels[fromIndex] === "cheap" ? run.endLabel : null,
     windows: windows.map(withLevel),
-    daytimeWindows: daytimeWindows(prices.slots, windows).map(withLevel),
-    longestCheap: longestCheapRuns(prices.slots, limits, windows.length, fromIndex),
+    daytimeWindows: daytimeWindows(slots, windows, dayLength).map(withLevel),
+    longestCheap: longestCheapRuns(slots, levels, windows.length, fromIndex, dayLength),
   });
 }
 

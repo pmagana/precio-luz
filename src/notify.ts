@@ -21,6 +21,7 @@ import {
   longestCheapRuns,
   type PriceWindow,
   priceLevel,
+  priceLevels,
 } from "./windows";
 
 export type NotificationKind = "evening" | "morning";
@@ -98,7 +99,8 @@ export function buildMessage(
   const daytimeLines = daytimeWindows(prices.slots, windows).map(line);
   // Records saved before this option existed lack the field.
   if (prefs.longestCheap ?? true) {
-    const longest = longestCheapRuns(prices.slots, limits, windows.length, fromIndex);
+    const levels = priceLevels(prices.slots, limits);
+    const longest = longestCheapRuns(prices.slots, levels, windows.length, fromIndex);
     if (longest.overall) lines.push(runLine(longest.overall));
     if (longest.daytime) daytimeLines.push(runLine(longest.daytime));
   }
@@ -129,7 +131,7 @@ export function dueCheapRun(
   if (local.minutes < CHEAP_ALERT_FROM || local.minutes >= CHEAP_ALERT_UNTIL) return null;
   const quietEnd = now - (local.minutes - CHEAP_ALERT_FROM) * 60_000;
   return (
-    cheapRuns(prices.slots, thresholds).find(
+    cheapRuns(prices.slots, priceLevels(prices.slots, thresholds)).find(
       (run) =>
         now >= run.start - lead * 60_000 &&
         now <= Math.max(run.start, quietEnd) + CHEAP_ALERT_GRACE_MS &&
@@ -137,6 +139,19 @@ export function dueCheapRun(
         record.lastCheapAlert !== run.start,
     ) ?? null
   );
+}
+
+/** Extends a run that lasts until midnight with the next day's first cheap hours. */
+export function followIntoNextDay(
+  run: CheapRun,
+  next: DayPrices,
+  thresholds: PriceThresholds | null,
+): CheapRun {
+  const [first] = cheapRuns(next.slots, priceLevels(next.slots, thresholds));
+  if (first?.start !== run.end) return run;
+  const hours = run.hours + first.hours;
+  const average = (run.average * run.hours + first.average * first.hours) / hours;
+  return { ...run, hours, end: first.end, endLabel: first.endLabel, average };
 }
 
 export function cheapRunMessage(run: CheapRun, now: number): PushMessage {
@@ -234,8 +249,13 @@ export async function runScheduled(env: Env, now: Date): Promise<void> {
     let cheapAlerted: number | undefined;
     const wantsCheapAlert = !gone && record.prefs.cheapAlert != null;
     const today = wantsCheapAlert ? await pricesFor(local.date) : null;
-    const run =
+    let run =
       today && dueCheapRun(record, today, await thresholdsFor(local.date), now.getTime(), local);
+    if (run?.endLabel === "00:00") {
+      const tomorrow = addDays(local.date, 1);
+      const next = await pricesFor(tomorrow).catch(() => null);
+      if (next) run = followIntoNextDay(run, next, await thresholdsFor(tomorrow));
+    }
     if (run) {
       const ttl = 3600 + Math.max(0, Math.round((run.start - now.getTime()) / 1000));
       const result = await deliver(vapid, record.subscription, cheapRunMessage(run, now.getTime()), ttl, "cheap");

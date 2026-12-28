@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/ree-2026-11-30.json";
-import { buildMessage, cheapRunMessage, dueCheapRun, dueNotifications } from "../src/notify";
+import { buildMessage, cheapRunMessage, dueCheapRun, dueNotifications, followIntoNextDay } from "../src/notify";
 import { type DayPrices, parseReeResponse, type PriceThresholds, thresholdsForDayKind } from "../src/prices";
 import { DEFAULT_PREFERENCES, type SubscriptionRecord, validatePreferences } from "../src/store";
 import { addDays, madridNow } from "../src/time";
@@ -52,6 +52,12 @@ describe("bestWindows", () => {
   it("ignores hours before the start index", () => {
     const [first] = bestWindows(loadDay().slots, 1, 9);
     expect(first.startLabel).toBe("14:00");
+  });
+
+  it("lets windows run into the next day but not start in it", () => {
+    const { slots } = loadDay();
+    const windows = bestWindows([...slots, ...slots], 3, 21, 24);
+    expect(windows.map((w) => `${w.startLabel}-${w.endLabel}`)).toEqual(["23:00-00:00", "23:00-01:00", "23:00-02:00"]);
   });
 
   it("stops when the window no longer fits", () => {
@@ -151,9 +157,13 @@ describe("priceLevels", () => {
   });
 });
 
+/** Cheap runs of the fixture day. */
+const runs = (thresholds: PriceThresholds | null) =>
+  cheapRuns(loadDay().slots, priceLevels(loadDay().slots, thresholds));
+
 describe("cheapRuns", () => {
   it("groups consecutive hours in the cheapest third", () => {
-    expect(cheapRuns(loadDay().slots, null).map((run) => `${run.startLabel}-${run.endLabel}`)).toEqual([
+    expect(runs(null).map((run) => `${run.startLabel}-${run.endLabel}`)).toEqual([
       "00:00-06:00",
       "14:00-16:00",
     ]);
@@ -164,7 +174,7 @@ describe("longestCheapRuns", () => {
   /** Hours listed in `cheap` cost 0.1, the rest 0.3. */
   const longest = (cheap: number[], minHours: number, fromIndex = 0) => {
     const slots = loadDay().slots.map((slot, hour) => ({ ...slot, price: cheap.includes(hour) ? 0.1 : 0.3 }));
-    const { overall, daytime } = longestCheapRuns(slots, { low: 0.2, high: 0.25 }, minHours, fromIndex);
+    const { overall, daytime } = longestCheapRuns(slots, priceLevels(slots, { low: 0.2, high: 0.25 }), minHours, fromIndex);
     return [overall, daytime].map((run) => run && `${run.hours} ${run.startLabel}-${run.endLabel}`);
   };
   const night = [0, 1, 2, 3, 4, 5];
@@ -182,6 +192,16 @@ describe("longestCheapRuns", () => {
   it("leaves out runs the best windows already cover", () => {
     expect(longest([...night, ...midday], 4)).toEqual(["6 00:00-06:00", null]);
     expect(longest([...night, ...midday], 6)).toEqual([null, null]);
+  });
+
+  it("follows a run into the next day but does not start there", () => {
+    const cheap = [22, 23, 24, 25, 26, 36, 37, 38, 39, 40, 41];
+    const { slots } = loadDay();
+    const next = slots.map((slot) => ({ ...slot, start: slot.start + 24 * 3_600_000 }));
+    const levels = Array.from({ length: 48 }, (_, i) => (cheap.includes(i) ? "cheap" : "mid") as "cheap" | "mid");
+    const { overall, daytime } = longestCheapRuns([...slots, ...next], levels, 3, 21, 24);
+    expect(overall).toMatchObject({ hours: 5, startLabel: "22:00", endLabel: "03:00" });
+    expect(daytime).toBeNull();
   });
 
   it("ignores hours before the start index", () => {
@@ -215,9 +235,21 @@ describe("dueCheapRun", () => {
   });
 
   it("words the alert by the time left", () => {
-    const [, run] = cheapRuns(loadDay().slots, null);
+    const [, run] = runs(null);
     expect(cheapRunMessage(run, run.start - 15 * 60_000).title).toBe("En 15 min empieza una franja barata");
     expect(cheapRunMessage(run, run.start).title).toBe("Empieza una franja barata");
+  });
+
+  it("follows a run that lasts until midnight into the next day", () => {
+    const today = loadDay();
+    const next = { ...today, slots: today.slots.map((slot) => ({ ...slot, start: slot.start + 24 * 3_600_000 })) };
+    const [lateRun] = cheapRuns(today.slots.slice(22), ["cheap", "cheap"]);
+    const followed = followIntoNextDay(lateRun, next, null);
+    expect(followed).toMatchObject({ start: lateRun.start, hours: 8, startLabel: "22:00", endLabel: "06:00" });
+    const prices = [...today.slots.slice(22), ...next.slots.slice(0, 6)].map((slot) => slot.price);
+    expect(followed.average).toBeCloseTo(prices.reduce((sum, price) => sum + price, 0) / 8, 8);
+    // The next day starts expensive.
+    expect(followIntoNextDay(lateRun, next, { low: 0.01, high: 0.02 })).toEqual(lateRun);
   });
 
   it("stays quiet at night and when disabled", () => {

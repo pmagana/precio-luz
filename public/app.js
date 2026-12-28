@@ -1,4 +1,4 @@
-const APP_VERSION = "0.8.1";
+const APP_VERSION = "0.9.1";
 const PREFS_KEY = "precio-luz:prefs";
 const FALLBACK_CONFIG = {
   vapidPublicKey: "",
@@ -78,7 +78,8 @@ function setStatus(message, isError = false) {
 
 async function loadPrices(day) {
   const hours = state.prefs.maxWindowHours;
-  const key = `${day}:${hours}:${madridDate()}`;
+  // The hour matters: best windows start from now, and tomorrow may be out by then.
+  const key = `${day}:${hours}:${madridDate()}:${new Date().getHours()}`;
   if (state.cache.has(key)) return state.cache.get(key);
 
   const params = new URLSearchParams({ date: day, hours: String(hours) });
@@ -117,9 +118,7 @@ function renderHeadline(data, slotLevels, currentIndex) {
     ". ",
   );
   if (level === "cheap") {
-    let end = currentIndex;
-    while (end + 1 < slotLevels.length && slotLevels[end + 1] === "cheap") end++;
-    headline.append(`Sigue barata hasta las ${data.slots[end].endLabel}.`);
+    headline.append(`Sigue barata hasta las ${data.cheapUntil}.`);
     return;
   }
   const next = slotLevels.findIndex((value, index) => index > currentIndex && value === "cheap");
@@ -185,7 +184,8 @@ function renderChart(data, slotLevels, currentIndex) {
   const best = data.windows.at(-1);
   if (best) {
     const x = best.startIndex * width;
-    const bandWidth = best.hours * width;
+    // Today's best window may run past midnight, off this chart.
+    const bandWidth = Math.min(best.hours, count - best.startIndex) * width;
     chart.append(el("svg:rect", { class: "band", x, y: 2, width: bandWidth, height: bottom - 2, rx: 2 }));
     chart.append(bandLabel(chart, best, x + bandWidth / 2, bandWidth - 2));
   }

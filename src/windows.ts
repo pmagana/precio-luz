@@ -13,14 +13,19 @@ export interface PriceWindow {
 /**
  * Finds the cheapest window for every length from 1 to `maxHours`.
  *
- * Only slots at or after `fromIndex` are considered, so the morning
- * notification can skip hours that have already passed.
+ * Windows start between `fromIndex` and `startLimit` (exclusive), so past hours
+ * can be skipped and today's windows can still run into tomorrow.
  */
-export function bestWindows(slots: PriceSlot[], maxHours: number, fromIndex = 0): PriceWindow[] {
+export function bestWindows(
+  slots: PriceSlot[],
+  maxHours: number,
+  fromIndex = 0,
+  startLimit = slots.length,
+): PriceWindow[] {
   const windows: PriceWindow[] = [];
   for (let hours = 1; hours <= maxHours; hours++) {
     let best: PriceWindow | null = null;
-    for (let start = fromIndex; start + hours <= slots.length; start++) {
+    for (let start = fromIndex; start < startLimit && start + hours <= slots.length; start++) {
       let sum = 0;
       for (let i = start; i < start + hours; i++) sum += slots[i].price;
       const average = sum / hours;
@@ -49,9 +54,13 @@ function dayStartIndex(slots: PriceSlot[]): number {
 }
 
 /** Cheapest daytime window for each length whose best window starts overnight. */
-export function daytimeWindows(slots: PriceSlot[], windows: PriceWindow[]): PriceWindow[] {
+export function daytimeWindows(
+  slots: PriceSlot[],
+  windows: PriceWindow[],
+  startLimit = slots.length,
+): PriceWindow[] {
   const dayIndex = dayStartIndex(slots);
-  return bestWindows(slots, windows.length, dayIndex).filter(
+  return bestWindows(slots, windows.length, dayIndex, startLimit).filter(
     (_, index) => windows[index].startIndex < dayIndex,
   );
 }
@@ -88,9 +97,8 @@ export interface CheapRun {
   average: number;
 }
 
-/** Groups the day's cheap hours into runs. */
-export function cheapRuns(slots: PriceSlot[], thresholds: PriceThresholds | null): CheapRun[] {
-  const levels = priceLevels(slots, thresholds);
+/** Groups the cheap hours into runs. */
+export function cheapRuns(slots: PriceSlot[], levels: PriceLevel[]): CheapRun[] {
   const runs: CheapRun[] = [];
   let first = -1;
   levels.forEach((level, index) => {
@@ -114,22 +122,26 @@ export function cheapRuns(slots: PriceSlot[], thresholds: PriceThresholds | null
 }
 
 /**
- * Longest cheap run from `fromIndex` on, and the longest one in the daytime.
+ * Longest cheap run that starts from `fromIndex` until `startLimit` (exclusive),
+ * and the longest one from the daytime on.
  *
  * Runs no longer than `minHours` are left out, since the best windows already
  * cover them, and so is a daytime run that is part of the overall one.
  */
 export function longestCheapRuns(
   slots: PriceSlot[],
-  thresholds: PriceThresholds,
+  levels: PriceLevel[],
   minHours: number,
   fromIndex = 0,
+  startLimit = slots.length,
 ): { overall: CheapRun | null; daytime: CheapRun | null } {
   const longestFrom = (index: number) =>
-    cheapRuns(slots.slice(index), thresholds).reduce<CheapRun | null>(
-      (longest, run) => (run.hours > (longest?.hours ?? minHours) ? run : longest),
-      null,
-    );
+    cheapRuns(slots.slice(index), levels.slice(index))
+      .filter((run) => run.start <= slots[startLimit - 1].start)
+      .reduce<CheapRun | null>(
+        (longest, run) => (run.hours > (longest?.hours ?? minHours) ? run : longest),
+        null,
+      );
   const overall = longestFrom(fromIndex);
   const daytime = longestFrom(Math.max(fromIndex, dayStartIndex(slots)));
   return { overall, daytime: daytime?.end === overall?.end ? null : daytime };

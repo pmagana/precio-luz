@@ -5,6 +5,7 @@ import {
   DEFAULT_PREFERENCES,
   deleteSubscription,
   getDayPrices,
+  getThresholds,
   getSubscription,
   MAX_WINDOW_HOURS,
   putSubscription,
@@ -12,7 +13,7 @@ import {
   validateSubscription,
 } from "./store";
 import { addDays, formatDayLabel, isIsoDate, madridNow } from "./time";
-import { bestWindows, firstUpcomingIndex, summarize } from "./windows";
+import { bestWindows, firstUpcomingIndex, priceLevels, summarize } from "./windows";
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -51,6 +52,7 @@ async function handlePrices(url: URL, env: Env): Promise<Response> {
     date,
     label: formatDayLabel(date),
     slots: prices.slots,
+    levels: priceLevels(prices.slots, await getThresholds(env, date)),
     windows: bestWindows(prices.slots, maxHours, fromIndex),
     summary: summarize(prices.slots),
   });

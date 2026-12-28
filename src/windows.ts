@@ -1,4 +1,4 @@
-import type { PriceSlot } from "./prices";
+import { type PriceSlot, type PriceThresholds, thirds } from "./prices";
 
 /** Cheapest run of consecutive hours of a given length. */
 export interface PriceWindow {
@@ -66,27 +66,33 @@ export function firstUpcomingIndex(slots: PriceSlot[], now: number): number {
   return index === -1 ? slots.length : index;
 }
 
-/** Consecutive hours in the cheapest third of the day. */
+export type PriceLevel = "cheap" | "mid" | "expensive";
+
+/** Classifies each hour; without thresholds, by thirds of the day itself. */
+export function priceLevels(slots: PriceSlot[], thresholds: PriceThresholds | null): PriceLevel[] {
+  const { low, high } = thresholds ?? thirds(slots.map((slot) => slot.price));
+  return slots.map(({ price }) => (price < low ? "cheap" : price < high ? "mid" : "expensive"));
+}
+
+/** Consecutive cheap hours. */
 export interface CheapRun {
   /** Start of the first hour, epoch milliseconds. */
   start: number;
+  /** End of the last hour, epoch milliseconds. */
+  end: number;
   startLabel: string;
   endLabel: string;
   /** Average price in €/kWh. */
   average: number;
 }
 
-/**
- * Groups the day's cheap hours into runs. "Cheap" is the bottom third of the
- * day's prices, the same rule the app uses to colour bars green (public/app.js).
- */
-export function cheapRuns(slots: PriceSlot[]): CheapRun[] {
-  const sorted = slots.map((slot) => slot.price).sort((a, b) => a - b);
-  const threshold = sorted[Math.floor(sorted.length / 3)];
+/** Groups the day's cheap hours into runs. */
+export function cheapRuns(slots: PriceSlot[], thresholds: PriceThresholds | null): CheapRun[] {
+  const levels = priceLevels(slots, thresholds);
   const runs: CheapRun[] = [];
   let first = -1;
-  slots.forEach((slot, index) => {
-    const cheap = slot.price < threshold;
+  levels.forEach((level, index) => {
+    const cheap = level === "cheap";
     if (cheap && first === -1) first = index;
     const runEnds = first !== -1 && (!cheap || index === slots.length - 1);
     if (!runEnds) return;
@@ -94,6 +100,7 @@ export function cheapRuns(slots: PriceSlot[]): CheapRun[] {
     const run = slots.slice(first, last + 1);
     runs.push({
       start: run[0].start,
+      end: run[run.length - 1].start + 3_600_000,
       startLabel: run[0].startLabel,
       endLabel: run[run.length - 1].endLabel,
       average: run.reduce((sum, item) => sum + item.price, 0) / run.length,

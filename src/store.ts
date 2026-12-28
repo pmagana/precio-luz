@@ -1,5 +1,5 @@
 import type { Env } from "./env";
-import { type DayPrices, fetchDayPrices } from "./prices";
+import { type DayPrices, fetchDayPrices, fetchThresholds, type PriceThresholds } from "./prices";
 import { parseTime } from "./time";
 import type { PushSubscriptionData } from "./webpush";
 
@@ -125,4 +125,22 @@ export async function getDayPrices(env: Env, date: string): Promise<DayPrices | 
     await env.KV.put(cacheKey, JSON.stringify(prices), { expirationTtl: PRICES_TTL_SECONDS });
   }
   return prices;
+}
+
+/** Thresholds to classify the prices of `date`; null if REE cannot provide them. */
+export async function getThresholds(env: Env, date: string): Promise<PriceThresholds | null> {
+  const cacheKey = `thresholds:${date}`;
+  const cached = await env.KV.get<PriceThresholds>(cacheKey, "json");
+  if (cached) return cached;
+
+  try {
+    const thresholds = await fetchThresholds(date);
+    if (thresholds) {
+      await env.KV.put(cacheKey, JSON.stringify(thresholds), { expirationTtl: PRICES_TTL_SECONDS });
+    }
+    return thresholds;
+  } catch (error) {
+    console.error(`Price thresholds for ${date} failed`, error);
+    return null;
+  }
 }

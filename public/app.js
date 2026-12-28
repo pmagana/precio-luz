@@ -1,4 +1,4 @@
-const APP_VERSION = "0.4.0";
+const APP_VERSION = "0.5.1";
 const PREFS_KEY = "precio-luz:prefs";
 const FALLBACK_CONFIG = {
   vapidPublicKey: "",
@@ -68,14 +68,6 @@ function writeStorage(key, value) {
   }
 }
 
-/** Classifies each price into thirds of the day's range of values. */
-function levels(slots) {
-  const sorted = slots.map((slot) => slot.price).sort((a, b) => a - b);
-  const low = sorted[Math.floor(sorted.length / 3)];
-  const high = sorted[Math.floor((sorted.length * 2) / 3)];
-  return slots.map((slot) => (slot.price < low ? "cheap" : slot.price < high ? "mid" : "expensive"));
-}
-
 function setStatus(message, isError = false) {
   const status = $("status");
   status.textContent = message;
@@ -131,11 +123,8 @@ function renderHeadline(data, slotLevels, currentIndex) {
     return;
   }
   const next = slotLevels.findIndex((value, index) => index > currentIndex && value === "cheap");
-  headline.append(
-    next === -1
-      ? "Hoy ya no quedan horas baratas."
-      : `La próxima hora barata empieza a las ${data.slots[next].startLabel}.`,
-  );
+  if (next !== -1) headline.append(`La próxima hora barata empieza a las ${data.slots[next].startLabel}.`);
+  else headline.append(slotLevels.includes("cheap") ? "Hoy ya no quedan horas baratas." : "Hoy no hay horas baratas.");
 }
 
 /**
@@ -335,7 +324,7 @@ async function render() {
   document.body.classList.remove("no-data");
   $("empty-detail").hidden = true;
   const now = Date.now();
-  const slotLevels = levels(data.slots);
+  const slotLevels = data.levels;
   const currentIndex =
     state.day === "today" ? data.slots.findIndex((slot) => slot.start <= now && now < slot.start + HOUR_MS) : -1;
   renderHeadline(data, slotLevels, currentIndex);

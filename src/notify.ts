@@ -1,8 +1,9 @@
 import type { Env } from "./env";
-import type { DayPrices } from "./prices";
+import type { DayPrices, PriceThresholds } from "./prices";
 import {
   deleteSubscription,
   getDayPrices,
+  getThresholds,
   getSubscriptionByKey,
   listSubscriptionKeys,
   putSubscription,
@@ -91,29 +92,39 @@ export function buildMessage(
   };
 }
 
-/** The cheap run to alert about now, if any (outside quiet hours, once per run). */
+/**
+ * The cheap run to alert about now, if any: once per run and outside quiet
+ * hours. Runs that began overnight and are still going are alerted at 08:00.
+ */
 export function dueCheapRun(
   record: SubscriptionRecord,
   prices: DayPrices,
+  thresholds: PriceThresholds | null,
   now: number,
   local: LocalNow,
 ): CheapRun | null {
   const lead = record.prefs.cheapAlert ?? null;
   if (lead === null) return null;
   if (local.minutes < CHEAP_ALERT_FROM || local.minutes >= CHEAP_ALERT_UNTIL) return null;
+  const quietEnd = now - (local.minutes - CHEAP_ALERT_FROM) * 60_000;
   return (
-    cheapRuns(prices.slots).find(
+    cheapRuns(prices.slots, thresholds).find(
       (run) =>
         now >= run.start - lead * 60_000 &&
-        now <= run.start + CHEAP_ALERT_GRACE_MS &&
+        now <= Math.max(run.start, quietEnd) + CHEAP_ALERT_GRACE_MS &&
+        now < run.end &&
         record.lastCheapAlert !== run.start,
     ) ?? null
   );
 }
 
-export function cheapRunMessage(run: CheapRun, lead: number): PushMessage {
+export function cheapRunMessage(run: CheapRun, now: number): PushMessage {
+  const minutes = Math.round((run.start - now) / 60_000);
+  let title = "Empieza una franja barata";
+  if (minutes > 0) title = `En ${minutes} min empieza una franja barata`;
+  else if (now > run.start + CHEAP_ALERT_GRACE_MS) title = `La luz está barata hasta las ${run.endLabel}`;
   return {
-    title: lead === 0 ? "Empieza una franja barata" : `En ${lead} min empieza una franja barata`,
+    title,
     body: `${run.startLabel}–${run.endLabel} · ${formatPrice(run.average)} de media`,
     tag: `cheap-${run.start}`,
     url: "/",
@@ -162,6 +173,8 @@ export async function runScheduled(env: Env, now: Date): Promise<void> {
     return pricesByDate.get(date)!;
   };
 
+  let thresholds: PriceThresholds | null = null;
+
   for (const key of await listSubscriptionKeys(env)) {
     const record = await getSubscriptionByKey(env, key);
     if (!record) continue;
@@ -188,12 +201,13 @@ export async function runScheduled(env: Env, now: Date): Promise<void> {
     }
 
     let cheapAlerted: number | undefined;
-    const today = gone ? null : await pricesFor(local.date);
-    const run = today && dueCheapRun(record, today, now.getTime(), local);
+    const wantsCheapAlert = !gone && record.prefs.cheapAlert != null;
+    const today = wantsCheapAlert ? await pricesFor(local.date) : null;
+    if (today) thresholds ??= await getThresholds(env, local.date);
+    const run = today && dueCheapRun(record, today, thresholds, now.getTime(), local);
     if (run) {
-      const lead = record.prefs.cheapAlert ?? 0;
-      const ttl = Math.max(60, Math.round((run.start + 3_600_000 - now.getTime()) / 1000));
-      const result = await deliver(vapid, record.subscription, cheapRunMessage(run, lead), ttl, "cheap");
+      const ttl = 3600 + Math.max(0, Math.round((run.start - now.getTime()) / 1000));
+      const result = await deliver(vapid, record.subscription, cheapRunMessage(run, now.getTime()), ttl, "cheap");
       if (result === "gone") gone = true;
       if (result === "ok") cheapAlerted = run.start;
     }

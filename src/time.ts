@@ -43,6 +43,15 @@ export function madridNow(now: Date): LocalNow {
   };
 }
 
+/** National holidays billed at weekend rates in the 2.0TD tariff, as MM-DD. */
+const HOLIDAYS = ["01-01", "01-06", "05-01", "08-15", "10-12", "11-01", "12-06", "12-08", "12-25"];
+
+/** True for Saturdays, Sundays and national holidays. */
+export function isRestDay(date: string): boolean {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return weekday === 0 || weekday === 6 || HOLIDAYS.includes(date.slice(5));
+}
+
 export function addDays(date: string, days: number): string {
   const value = new Date(`${date}T00:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);

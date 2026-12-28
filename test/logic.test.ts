@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/ree-2026-11-30.json";
-import { buildMessage, dueCheapRun, dueNotifications } from "../src/notify";
-import { type DayPrices, parseReeResponse } from "../src/prices";
+import { buildMessage, cheapRunMessage, dueCheapRun, dueNotifications } from "../src/notify";
+import { type DayPrices, parseReeResponse, type PriceThresholds, thresholdsForDayKind } from "../src/prices";
 import { DEFAULT_PREFERENCES, type SubscriptionRecord, validatePreferences } from "../src/store";
 import { addDays, madridNow } from "../src/time";
-import { bestWindows, cheapRuns, firstUpcomingIndex, summarize } from "../src/windows";
+import { bestWindows, cheapRuns, firstUpcomingIndex, priceLevels, summarize } from "../src/windows";
 
 
 function loadDay(): DayPrices {
@@ -104,9 +104,41 @@ describe("dueNotifications", () => {
   });
 });
 
+describe("thresholdsForDayKind", () => {
+  it("keeps working days apart from weekends and holidays", () => {
+    const day = (date: string, prices: number[]) =>
+      prices.map((value, hour) => ({ value, datetime: `${date}T0${hour}:00:00.000+01:00` }));
+    const values = [
+      ...day("2026-12-24", [300, 200, 400]), // Thursday
+      ...day("2026-12-25", [100, 120, 110]), // Holiday
+      ...day("2026-12-26", [150, 130, 140]), // Saturday
+    ];
+    const body = { included: [{ type: "PVPC", attributes: { values } }] };
+    expect(thresholdsForDayKind("2026-12-28", body)).toEqual({ low: 0.3, high: 0.4 });
+    expect(thresholdsForDayKind("2026-12-27", body)).toEqual({ low: 0.12, high: 0.14 });
+    expect(thresholdsForDayKind("2026-12-28", null)).toBeNull();
+  });
+});
+
+describe("priceLevels", () => {
+  const count = (thresholds: PriceThresholds | null) => {
+    const levels = priceLevels(loadDay().slots, thresholds);
+    return ["cheap", "mid", "expensive"].map((level) => levels.filter((item) => item === level).length);
+  };
+
+  it("compares each hour with the recent thresholds", () => {
+    expect(count({ low: 0.5, high: 0.6 })).toEqual([24, 0, 0]);
+    expect(count({ low: 0.05, high: 0.1 })).toEqual([0, 0, 24]);
+  });
+
+  it("falls back to thirds of the day", () => {
+    expect(count(null)).toEqual([8, 8, 8]);
+  });
+});
+
 describe("cheapRuns", () => {
   it("groups consecutive hours in the cheapest third", () => {
-    expect(cheapRuns(loadDay().slots).map((run) => `${run.startLabel}-${run.endLabel}`)).toEqual([
+    expect(cheapRuns(loadDay().slots, null).map((run) => `${run.startLabel}-${run.endLabel}`)).toEqual([
       "00:00-06:00",
       "14:00-16:00",
     ]);
@@ -119,16 +151,34 @@ describe("dueCheapRun", () => {
     record({ prefs: { ...DEFAULT_PREFERENCES, cheapAlert }, ...extra });
 
   it("alerts at the configured lead time, once per run", () => {
-    expect(dueCheapRun(withLead(0), loadDay(), ...at("2026-11-30T13:00:00Z"))?.startLabel).toBe("14:00");
-    expect(dueCheapRun(withLead(15), loadDay(), ...at("2026-11-30T12:45:00Z"))?.startLabel).toBe("14:00");
-    expect(dueCheapRun(withLead(15), loadDay(), ...at("2026-11-30T12:30:00Z"))).toBeNull();
+    expect(dueCheapRun(withLead(0), loadDay(), null, ...at("2026-11-30T13:00:00Z"))?.startLabel).toBe("14:00");
+    expect(dueCheapRun(withLead(15), loadDay(), null, ...at("2026-11-30T12:45:00Z"))?.startLabel).toBe("14:00");
+    expect(dueCheapRun(withLead(15), loadDay(), null, ...at("2026-11-30T12:30:00Z"))).toBeNull();
     const alerted = withLead(0, { lastCheapAlert: Date.parse("2026-11-30T13:00:00Z") });
-    expect(dueCheapRun(alerted, loadDay(), ...at("2026-11-30T13:00:00Z"))).toBeNull();
+    expect(dueCheapRun(alerted, loadDay(), null, ...at("2026-11-30T13:00:00Z"))).toBeNull();
+  });
+
+  it("alerts at 08:00 about runs that began overnight and are still going", () => {
+    // Every hour is cheap, so the run lasts from 00:00 to 00:00.
+    const allCheap = { low: 1, high: 2 };
+    const eight = at("2026-11-30T07:00:00Z");
+    const run = dueCheapRun(withLead(30), loadDay(), allCheap, ...eight);
+    expect(run && cheapRunMessage(run, eight[0]).title).toBe("La luz está barata hasta las 00:00");
+    expect(dueCheapRun(withLead(30), loadDay(), allCheap, ...at("2026-11-30T06:45:00Z"))).toBeNull();
+    expect(dueCheapRun(withLead(30), loadDay(), allCheap, ...at("2026-11-30T09:00:00Z"))).toBeNull();
+    // The fixture's own overnight run is over by 06:00.
+    expect(dueCheapRun(withLead(0), loadDay(), null, ...eight)).toBeNull();
+  });
+
+  it("words the alert by the time left", () => {
+    const [, run] = cheapRuns(loadDay().slots, null);
+    expect(cheapRunMessage(run, run.start - 15 * 60_000).title).toBe("En 15 min empieza una franja barata");
+    expect(cheapRunMessage(run, run.start).title).toBe("Empieza una franja barata");
   });
 
   it("stays quiet at night and when disabled", () => {
-    expect(dueCheapRun(withLead(0), loadDay(), ...at("2026-11-29T23:00:00Z"))).toBeNull();
-    expect(dueCheapRun(withLead(null), loadDay(), ...at("2026-11-30T13:00:00Z"))).toBeNull();
+    expect(dueCheapRun(withLead(0), loadDay(), null, ...at("2026-11-29T23:00:00Z"))).toBeNull();
+    expect(dueCheapRun(withLead(null), loadDay(), null, ...at("2026-11-30T13:00:00Z"))).toBeNull();
   });
 });
 

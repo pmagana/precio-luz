@@ -388,8 +388,17 @@ input {
   line-height: 1.2;
 }
 
-.windows .avg {
-  color: var(--ink-soft);
+.reference {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.reference li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.25rem 0;
 }
 
 .summary {
@@ -415,6 +424,7 @@ input {
 /* Without prices there is nothing to chart or list. */
 .no-data .chart-wrap,
 .no-data #windows-block,
+.no-data #reference-block,
 .no-data #hours-block {
   display: none;
 }
@@ -455,7 +465,8 @@ input {
   padding: 0.2rem 0.3rem;
 }
 
-.hours .chip {
+/* Solid label in the colour of its price level. */
+.chip {
   display: inline-block;
   min-width: 4.25rem;
   padding: 0.15rem 0.6rem;
@@ -466,17 +477,20 @@ input {
   text-align: center;
 }
 
-.hours tr.cheap {
+tr.cheap,
+li.cheap {
   --level: var(--cheap);
   --level-ink: var(--on-strong);
 }
 
-.hours tr.mid {
+tr.mid,
+li.mid {
   --level: var(--mid);
   --level-ink: var(--ink-fixed);
 }
 
-.hours tr.expensive {
+tr.expensive,
+li.expensive {
   --level: var(--expensive);
   --level-ink: var(--on-strong);
 }

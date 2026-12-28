@@ -68,10 +68,14 @@ export function firstUpcomingIndex(slots: PriceSlot[], now: number): number {
 
 export type PriceLevel = "cheap" | "mid" | "expensive";
 
+export function priceLevel(price: number, { low, high }: PriceThresholds): PriceLevel {
+  return price < low ? "cheap" : price < high ? "mid" : "expensive";
+}
+
 /** Classifies each hour; without thresholds, by thirds of the day itself. */
 export function priceLevels(slots: PriceSlot[], thresholds: PriceThresholds | null): PriceLevel[] {
-  const { low, high } = thresholds ?? thirds(slots.map((slot) => slot.price));
-  return slots.map(({ price }) => (price < low ? "cheap" : price < high ? "mid" : "expensive"));
+  const limits = thresholds ?? thirds(slots.map((slot) => slot.price));
+  return slots.map((slot) => priceLevel(slot.price, limits));
 }
 
 /** Consecutive cheap hours. */

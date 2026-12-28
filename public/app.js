@@ -1,4 +1,4 @@
-const APP_VERSION = "0.5.1";
+const APP_VERSION = "0.6.0";
 const PREFS_KEY = "precio-luz:prefs";
 const FALLBACK_CONFIG = {
   vapidPublicKey: "",
@@ -104,7 +104,7 @@ function renderHeadline(data, slotLevels, currentIndex) {
     }
     headline.append(
       `${state.day === "tomorrow" ? "Mañana" : "Hoy"}, lo más barato es de ${best.startLabel} a ${best.endLabel}, a `,
-      price(best.average, "cheap"),
+      price(best.average, best.level),
       " de media.",
     );
     return;
@@ -242,16 +242,29 @@ function renderWindows(data) {
     list.append(
       el(
         "li",
-        {},
+        { class: window.level },
         el("span", { class: "length" }, `${window.hours} h`),
         el("span", { class: "range" }, `${window.startLabel}–${window.endLabel}`),
-        el("span", { class: "avg" }, formatPrice(window.average)),
+        el("span", { class: "chip" }, formatPrice(window.average)),
       ),
     );
   }
   const { summary } = data;
   $("summary").textContent =
     `Media del día ${formatPrice(summary.average)}. Lo más caro, a las ${summary.max.startLabel} (${formatPrice(summary.max.price)}).`;
+}
+
+/** What counts as cheap, mid or expensive, from the previous 15 days. */
+function renderReference({ thresholds, restDay }) {
+  $("reference-block").hidden = !thresholds;
+  if (!thresholds) return;
+  const low = formatPrice(thresholds.low);
+  const high = formatPrice(thresholds.high);
+  $("reference-cheap").textContent = `Menos de ${low}`;
+  $("reference-mid").textContent = `Entre ${low} y ${high}`;
+  $("reference-expensive").textContent = `Desde ${high}`;
+  $("reference-note").textContent =
+    `Comparado con los ${restDay ? "fines de semana y festivos" : "días laborables"} de los 15 días anteriores.`;
 }
 
 function renderHours(data, slotLevels, currentIndex) {
@@ -272,7 +285,7 @@ function renderHours(data, slotLevels, currentIndex) {
   });
 }
 
-/** Shows only a message: the chart, windows and hours table are hidden. */
+/** Shows only a message: every block with prices is hidden. */
 function renderEmpty(message, detail) {
   document.body.classList.add("no-data");
   $("headline").textContent = message;
@@ -330,6 +343,7 @@ async function render() {
   renderHeadline(data, slotLevels, currentIndex);
   renderChart(data, slotLevels, currentIndex);
   renderWindows(data);
+  renderReference(data);
   renderHours(data, slotLevels, currentIndex);
 }
 

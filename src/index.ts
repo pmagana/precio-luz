@@ -12,8 +12,9 @@ import {
   validatePreferences,
   validateSubscription,
 } from "./store";
-import { addDays, formatDayLabel, isIsoDate, madridNow } from "./time";
-import { bestWindows, firstUpcomingIndex, priceLevels, summarize } from "./windows";
+import { thirds } from "./prices";
+import { addDays, formatDayLabel, isIsoDate, isRestDay, madridNow } from "./time";
+import { bestWindows, firstUpcomingIndex, priceLevel, priceLevels, summarize } from "./windows";
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -48,12 +49,20 @@ async function handlePrices(url: URL, env: Env): Promise<Response> {
   const fromIndex =
     url.searchParams.get("upcoming") === "1" ? firstUpcomingIndex(prices.slots, Date.now()) : 0;
 
+  const thresholds = await getThresholds(env, date);
+  const limits = thresholds ?? thirds(prices.slots.map((slot) => slot.price));
+
   return json({
     date,
     label: formatDayLabel(date),
+    restDay: isRestDay(date),
+    thresholds,
     slots: prices.slots,
-    levels: priceLevels(prices.slots, await getThresholds(env, date)),
-    windows: bestWindows(prices.slots, maxHours, fromIndex),
+    levels: priceLevels(prices.slots, limits),
+    windows: bestWindows(prices.slots, maxHours, fromIndex).map((window) => ({
+      ...window,
+      level: priceLevel(window.average, limits),
+    })),
     summary: summarize(prices.slots),
   });
 }

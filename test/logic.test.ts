@@ -4,7 +4,7 @@ import { buildMessage, cheapRunMessage, dueCheapRun, dueNotifications } from "..
 import { type DayPrices, parseReeResponse, type PriceThresholds, thresholdsForDayKind } from "../src/prices";
 import { DEFAULT_PREFERENCES, type SubscriptionRecord, validatePreferences } from "../src/store";
 import { addDays, madridNow } from "../src/time";
-import { bestWindows, cheapRuns, daytimeWindows, firstUpcomingIndex, priceLevels, summarize } from "../src/windows";
+import { bestWindows, cheapRuns, daytimeWindows, firstUpcomingIndex, longestCheapRuns, priceLevels } from "../src/windows";
 
 
 function loadDay(): DayPrices {
@@ -82,14 +82,6 @@ describe("daytimeWindows", () => {
   });
 });
 
-describe("summarize", () => {
-  it("returns average, minimum and maximum", () => {
-    const summary = summarize(loadDay().slots);
-    expect(summary.max.startLabel).toBe("19:00");
-    expect(summary.min.startLabel).toBe("01:00");
-  });
-});
-
 describe("time helpers", () => {
   it("converts UTC to Madrid wall-clock time", () => {
     expect(madridNow(new Date("2026-11-30T20:15:00Z"))).toEqual({ date: "2026-11-30", minutes: 21 * 60 + 15 });
@@ -121,7 +113,7 @@ describe("dueNotifications", () => {
   });
 
   it("supports midnight and disabled notifications", () => {
-    const prefs = { maxWindowHours: 2, eveningTime: null, morningTime: "00:00", cheapAlert: null };
+    const prefs = { maxWindowHours: 2, eveningTime: null, morningTime: "00:00", cheapAlert: null, longestCheap: true };
     expect(dueNotifications(record({ prefs }), { date: "2026-11-30", minutes: 0 })).toEqual(["morning"]);
     expect(dueNotifications(record({ prefs }), { date: "2026-11-30", minutes: 23 * 60 })).toEqual([]);
   });
@@ -168,6 +160,35 @@ describe("cheapRuns", () => {
   });
 });
 
+describe("longestCheapRuns", () => {
+  /** Hours listed in `cheap` cost 0.1, the rest 0.3. */
+  const longest = (cheap: number[], minHours: number, fromIndex = 0) => {
+    const slots = loadDay().slots.map((slot, hour) => ({ ...slot, price: cheap.includes(hour) ? 0.1 : 0.3 }));
+    const { overall, daytime } = longestCheapRuns(slots, { low: 0.2, high: 0.25 }, minHours, fromIndex);
+    return [overall, daytime].map((run) => run && `${run.hours} ${run.startLabel}-${run.endLabel}`);
+  };
+  const night = [0, 1, 2, 3, 4, 5];
+  const midday = [12, 13, 14, 15];
+
+  it("adds the longest daytime run when the longest one is overnight", () => {
+    expect(longest([...night, ...midday], 3)).toEqual(["6 00:00-06:00", "4 12:00-16:00"]);
+  });
+
+  it("does not repeat a run that is already in the daytime", () => {
+    expect(longest([1, 2, ...midday], 3)).toEqual(["4 12:00-16:00", null]);
+    expect(longest([5, 6, 7, 8, 9, 10, 11, 12], 3)).toEqual(["8 05:00-13:00", null]);
+  });
+
+  it("leaves out runs the best windows already cover", () => {
+    expect(longest([...night, ...midday], 4)).toEqual(["6 00:00-06:00", null]);
+    expect(longest([...night, ...midday], 6)).toEqual([null, null]);
+  });
+
+  it("ignores hours before the start index", () => {
+    expect(longest([...night, ...midday], 3, 7)).toEqual(["4 12:00-16:00", null]);
+  });
+});
+
 describe("dueCheapRun", () => {
   const at = (iso: string) => [Date.parse(iso), madridNow(new Date(iso))] as const;
   const withLead = (cheapAlert: number | null, extra: Partial<SubscriptionRecord> = {}) =>
@@ -206,8 +227,10 @@ describe("dueCheapRun", () => {
 });
 
 describe("buildMessage", () => {
+  const prefs = (maxWindowHours: number, longestCheap = false) => ({ ...DEFAULT_PREFERENCES, maxWindowHours, longestCheap });
+
   it("formats the evening message for the whole day", () => {
-    const message = buildMessage("evening", loadDay(), null, 2, 0);
+    const message = buildMessage("evening", loadDay(), null, prefs(2), 0);
     expect(message?.title).toBe("Mañana, lunes, 30 nov: mejores horas");
     expect(message?.body).toBe(
       [
@@ -216,20 +239,32 @@ describe("buildMessage", () => {
         "De día:",
         "1 h: 14:00–15:00 · 0,196 €/kWh (barato)",
         "2 h: 14:00–16:00 · 0,204 €/kWh (barato)",
-        "Media 0,254 €/kWh · máx. 0,385 €/kWh a las 19:00",
       ].join("\n"),
     );
   });
 
   it("skips past hours in the morning message", () => {
-    const message = buildMessage("morning", loadDay(), null, 1, Date.parse("2026-11-30T08:30:00Z"));
+    const message = buildMessage("morning", loadDay(), null, prefs(1), Date.parse("2026-11-30T08:30:00Z"));
     expect(message?.body.split("\n")[0]).toBe("1 h: 14:00–15:00 · 0,196 €/kWh (barato)");
     expect(message?.body).not.toContain("De día");
   });
 
+  it("adds the longest cheap runs unless disabled", () => {
+    const longestLines = (preferences: typeof DEFAULT_PREFERENCES) =>
+      buildMessage("evening", loadDay(), null, preferences, 0)
+        ?.body.split("\n")
+        .filter((line) => line.startsWith("Barato"))
+        .map((line) => line.split(" · ")[0]);
+    const both = ["Barato 6 h seguidas: 00:00–06:00", "Barato 2 h seguidas: 14:00–16:00"];
+    expect(longestLines(prefs(1, true))).toEqual(both);
+    expect(longestLines(prefs(1, false))).toEqual([]);
+    const { longestCheap: _omitted, ...legacy } = prefs(1);
+    expect(longestLines(legacy as typeof DEFAULT_PREFERENCES)).toEqual(both);
+  });
+
   it("rates each window against the recent thresholds", () => {
     const firstLine = (thresholds: PriceThresholds) =>
-      buildMessage("evening", loadDay(), thresholds, 1, 0)?.body.split("\n")[0];
+      buildMessage("evening", loadDay(), thresholds, prefs(1), 0)?.body.split("\n")[0];
     expect(firstLine({ low: 0.1, high: 0.2 })).toBe("1 h: 01:00–02:00 · 0,173 €/kWh (normal)");
     expect(firstLine({ low: 0.05, high: 0.1 })).toBe("1 h: 01:00–02:00 · 0,173 €/kWh (caro)");
   });
@@ -245,5 +280,9 @@ describe("validatePreferences", () => {
     expect(validatePreferences({ ...DEFAULT_PREFERENCES, cheapAlert: 20 })).toBeNull();
     const { cheapAlert: _omitted, ...legacy } = DEFAULT_PREFERENCES;
     expect(validatePreferences(legacy)?.cheapAlert).toBeNull();
+    const { longestCheap: _missing, ...older } = DEFAULT_PREFERENCES;
+    expect(validatePreferences(older)?.longestCheap).toBe(true);
+    expect(validatePreferences({ ...DEFAULT_PREFERENCES, longestCheap: false })?.longestCheap).toBe(false);
+    expect(validatePreferences({ ...DEFAULT_PREFERENCES, longestCheap: "yes" })).toBeNull();
   });
 });

@@ -1,9 +1,9 @@
-const APP_VERSION = "0.7.0";
+const APP_VERSION = "0.8.1";
 const PREFS_KEY = "precio-luz:prefs";
 const FALLBACK_CONFIG = {
   vapidPublicKey: "",
   maxWindowHours: 8,
-  defaults: { maxWindowHours: 3, eveningTime: "21:00", morningTime: "07:30" },
+  defaults: { maxWindowHours: 3, eveningTime: "21:00", morningTime: "07:30", cheapAlert: null, longestCheap: true },
 };
 const LEVEL_WORDS = { cheap: "barata", mid: "a precio medio", expensive: "cara" };
 const HOUR_MS = 3_600_000;
@@ -226,9 +226,12 @@ function renderChart(data, slotLevels, currentIndex) {
     }
   });
 
+  const byPrice = [...data.slots].sort((a, b) => a.price - b.price);
+  const cheapest = byPrice[0];
+  const priciest = byPrice.at(-1);
   chart.setAttribute(
     "aria-label",
-    `Precio por hora. Mínimo ${formatPrice(data.summary.min.price)} a las ${data.summary.min.startLabel}, máximo ${formatPrice(data.summary.max.price)} a las ${data.summary.max.startLabel}.`,
+    `Precio por hora. Mínimo ${formatPrice(cheapest.price)} a las ${cheapest.startLabel}, máximo ${formatPrice(priciest.price)} a las ${priciest.startLabel}.`,
   );
 }
 
@@ -242,17 +245,24 @@ function windowItem(window) {
   );
 }
 
+function longestCheapItem(run) {
+  const item = windowItem({ ...run, level: "cheap" });
+  item.append(el("span", { class: "note" }, "Franja barata más larga"));
+  return item;
+}
+
 function renderWindows(data) {
+  const { overall, daytime } = state.prefs.longestCheap ? data.longestCheap : {};
   const list = $("windows");
   list.replaceChildren(...data.windows.map(windowItem));
+  if (overall) list.append(longestCheapItem(overall));
   if (data.windows.length === 0) {
     list.append(el("li", { class: "empty" }, "Ya no quedan franjas completas hoy."));
   }
-  $("daytime").hidden = data.daytimeWindows.length === 0;
-  $("daytime-windows").replaceChildren(...data.daytimeWindows.map(windowItem));
-  const { summary } = data;
-  $("summary").textContent =
-    `Media del día ${formatPrice(summary.average)}. Lo más caro, a las ${summary.max.startLabel} (${formatPrice(summary.max.price)}).`;
+  const daytimeList = $("daytime-windows");
+  daytimeList.replaceChildren(...data.daytimeWindows.map(windowItem));
+  if (daytime) daytimeList.append(longestCheapItem(daytime));
+  $("daytime").hidden = daytimeList.children.length === 0;
 }
 
 /** What counts as cheap, mid or expensive, from the previous 15 days. */
@@ -294,7 +304,6 @@ function renderEmpty(message, detail) {
   $("empty-detail").hidden = !detail;
   $("chart").replaceChildren();
   $("windows").replaceChildren();
-  $("summary").textContent = "";
   $("hours").replaceChildren();
 }
 
@@ -428,6 +437,7 @@ function readPrefsForm() {
     eveningTime: $("evening-enabled").checked ? $("evening-time").value : null,
     morningTime: $("morning-enabled").checked ? $("morning-time").value : null,
     cheapAlert: $("cheap-enabled").checked ? Number($("cheap-lead").value) : null,
+    longestCheap: $("longest-enabled").checked,
   };
 }
 
@@ -446,6 +456,7 @@ function fillPrefsForm(prefs) {
   chips.append(el("span", { class: "chips-unit", "aria-hidden": "true" }, "h"));
 
   const { defaults } = state.config;
+  $("longest-enabled").checked = prefs.longestCheap;
   $("evening-enabled").checked = prefs.eveningTime !== null;
   fillTimeSelect($("evening-time"), TIME_RANGES.evening, prefs.eveningTime ?? defaults.eveningTime);
   $("morning-enabled").checked = prefs.morningTime !== null;
@@ -485,11 +496,12 @@ function renderPrefsSummary() {
 
 async function onPrefsChange() {
   syncTimeInputs();
-  const previousHours = state.prefs.maxWindowHours;
+  const previous = state.prefs;
   state.prefs = readPrefsForm();
   writeStorage(PREFS_KEY, state.prefs);
   renderPrefsSummary();
-  if (state.prefs.maxWindowHours !== previousHours) render();
+  const { maxWindowHours, longestCheap } = state.prefs;
+  if (maxWindowHours !== previous.maxWindowHours || longestCheap !== previous.longestCheap) render();
   if (state.subscription) {
     try {
       await saveSubscription(state.subscription);
@@ -743,7 +755,7 @@ async function init() {
   for (const tab of document.querySelectorAll(".day-switch button")) {
     tab.addEventListener("click", () => selectDay(tab.dataset.day));
   }
-  for (const id of ["max-hours", "evening-enabled", "evening-time", "morning-enabled", "morning-time", "cheap-enabled", "cheap-lead"]) {
+  for (const id of ["max-hours", "longest-enabled", "evening-enabled", "evening-time", "morning-enabled", "morning-time", "cheap-enabled", "cheap-lead"]) {
     $(id).addEventListener("change", onPrefsChange);
   }
   $("reload").textContent = `Recargar la app (v${APP_VERSION})`;

@@ -6,6 +6,7 @@ import {
   getThresholds,
   getSubscriptionByKey,
   listSubscriptionKeys,
+  type Preferences,
   putSubscription,
   type SubscriptionRecord,
 } from "./store";
@@ -17,9 +18,9 @@ import {
   cheapRuns,
   daytimeWindows,
   firstUpcomingIndex,
+  longestCheapRuns,
   type PriceWindow,
   priceLevel,
-  summarize,
 } from "./windows";
 
 export type NotificationKind = "evening" | "morning";
@@ -81,23 +82,27 @@ export function buildMessage(
   kind: NotificationKind,
   prices: DayPrices,
   thresholds: PriceThresholds | null,
-  maxWindowHours: number,
+  prefs: Preferences,
   now: number,
 ): PushMessage | null {
   const fromIndex = kind === "morning" ? firstUpcomingIndex(prices.slots, now) : 0;
-  const windows = bestWindows(prices.slots, maxWindowHours, fromIndex);
+  const windows = bestWindows(prices.slots, prefs.maxWindowHours, fromIndex);
   if (windows.length === 0) return null;
 
-  const summary = summarize(prices.slots);
   const limits = thresholds ?? thirds(prices.slots.map((slot) => slot.price));
   const line = (window: PriceWindow) =>
     `${window.hours} h: ${window.startLabel}–${window.endLabel} · ${formatPrice(window.average)} (${LEVEL_WORDS[priceLevel(window.average, limits)]})`;
+  const runLine = (run: CheapRun) =>
+    `Barato ${run.hours} h seguidas: ${run.startLabel}–${run.endLabel} · ${formatPrice(run.average)}`;
   const lines = windows.map(line);
-  const daytime = daytimeWindows(prices.slots, windows);
-  if (daytime.length > 0) lines.push("De día:", ...daytime.map(line));
-  lines.push(
-    `Media ${formatPrice(summary.average)} · máx. ${formatPrice(summary.max.price)} a las ${summary.max.startLabel}`,
-  );
+  const daytimeLines = daytimeWindows(prices.slots, windows).map(line);
+  // Records saved before this option existed lack the field.
+  if (prefs.longestCheap ?? true) {
+    const longest = longestCheapRuns(prices.slots, limits, windows.length, fromIndex);
+    if (longest.overall) lines.push(runLine(longest.overall));
+    if (longest.daytime) daytimeLines.push(runLine(longest.daytime));
+  }
+  if (daytimeLines.length > 0) lines.push("De día:", ...daytimeLines);
 
   const day = kind === "evening" ? "Mañana" : "Hoy";
   return {
@@ -211,7 +216,7 @@ export async function runScheduled(env: Env, now: Date): Promise<void> {
         kind,
         prices,
         await thresholdsFor(date),
-        record.prefs.maxWindowHours,
+        record.prefs,
         now.getTime(),
       );
       if (message) {

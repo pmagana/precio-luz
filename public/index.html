@@ -55,7 +55,6 @@
           <h3>De día, desde las 08:00</h3>
           <ol class="windows" id="daytime-windows"></ol>
         </div>
-        <p class="summary" id="summary"></p>
       </section>
 
       <section class="block" id="reference-block" hidden>
@@ -97,6 +96,16 @@
         <div class="setting">
           <p class="setting-label" id="hours-label">Horas seguidas que necesitas</p>
           <div class="chips" id="max-hours" role="radiogroup" aria-labelledby="hours-label"></div>
+        </div>
+
+        <div class="setting">
+          <div class="setting-row">
+            <label class="setting-label" for="longest-enabled">
+              Añadir la franja barata más larga
+              <span class="setting-detail">En la app y en los avisos, si dura más que las horas elegidas</span>
+            </label>
+            <input type="checkbox" role="switch" class="switch" id="longest-enabled" />
+          </div>
         </div>
 
         <div class="setting">

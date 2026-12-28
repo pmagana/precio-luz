@@ -8,6 +8,7 @@ notifications with the cheapest windows of 1 to N consecutive hours:
 - **Morning notice** (default 07:30): today's best windows among the hours still ahead.
 
 Windows that start before 08:00 come with the best daytime alternative of the same length.
+Optionally (on by default), the longest cheap run is added when it lasts longer than N hours.
 
 Everything runs on one Cloudflare Worker (free plan):
 

@@ -15,6 +15,8 @@ export interface Preferences {
   morningTime: string | null;
   /** Minutes before a cheap run starts to send an alert, or null if disabled. */
   cheapAlert: number | null;
+  /** Whether to also report the longest cheap run of the day. */
+  longestCheap: boolean;
 }
 
 /** Lead times offered for the cheap-run alert, in minutes. */
@@ -25,6 +27,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   eveningTime: "21:00",
   morningTime: "07:30",
   cheapAlert: null,
+  longestCheap: true,
 };
 
 export interface SubscriptionRecord {
@@ -53,8 +56,9 @@ export function validatePreferences(input: unknown): Preferences | null {
   const { maxWindowHours } = input;
   const eveningTime = validTimeOrNull(input.eveningTime);
   const morningTime = validTimeOrNull(input.morningTime);
-  // Clients older than the cheap-run alert do not send the field.
+  // Older clients do not send the fields added later.
   const cheapAlert = input.cheapAlert ?? null;
+  const longestCheap = input.longestCheap ?? DEFAULT_PREFERENCES.longestCheap;
   if (cheapAlert !== null && !CHEAP_ALERT_LEADS.includes(cheapAlert as number)) return null;
   if (
     typeof maxWindowHours !== "number" ||
@@ -62,11 +66,12 @@ export function validatePreferences(input: unknown): Preferences | null {
     maxWindowHours < 1 ||
     maxWindowHours > MAX_WINDOW_HOURS ||
     eveningTime === undefined ||
-    morningTime === undefined
+    morningTime === undefined ||
+    typeof longestCheap !== "boolean"
   ) {
     return null;
   }
-  return { maxWindowHours, eveningTime, morningTime, cheapAlert: cheapAlert as number | null };
+  return { maxWindowHours, eveningTime, morningTime, cheapAlert: cheapAlert as number | null, longestCheap };
 }
 
 export function validateSubscription(input: unknown): PushSubscriptionData | null {

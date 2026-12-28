@@ -18,10 +18,10 @@ import {
   bestWindows,
   daytimeWindows,
   firstUpcomingIndex,
+  longestCheapRuns,
   type PriceWindow,
   priceLevel,
   priceLevels,
-  summarize,
 } from "./windows";
 
 function json(data: unknown, status = 200): Response {
@@ -71,7 +71,7 @@ async function handlePrices(url: URL, env: Env): Promise<Response> {
     levels: priceLevels(prices.slots, limits),
     windows: windows.map(withLevel),
     daytimeWindows: daytimeWindows(prices.slots, windows).map(withLevel),
-    summary: summarize(prices.slots),
+    longestCheap: longestCheapRuns(prices.slots, limits, windows.length, fromIndex),
   });
 }
 
@@ -109,11 +109,10 @@ async function handleTest(request: Request, env: Env): Promise<Response> {
 
   const now = new Date();
   const local = madridNow(now);
-  const maxHours = record.prefs.maxWindowHours;
   const today = await getDayPrices(env, local.date);
   const tomorrow = await getDayPrices(env, addDays(local.date, 1));
-  const message = (tomorrow && buildMessage("evening", tomorrow, await getThresholds(env, tomorrow.date), maxHours, now.getTime())) ??
-    (today && buildMessage("morning", today, await getThresholds(env, today.date), maxHours, now.getTime())) ?? {
+  const message = (tomorrow && buildMessage("evening", tomorrow, await getThresholds(env, tomorrow.date), record.prefs, now.getTime())) ??
+    (today && buildMessage("morning", today, await getThresholds(env, today.date), record.prefs, now.getTime())) ?? {
       title: "Precio de la luz",
       body: "Las notificaciones funcionan.",
       tag: "test",

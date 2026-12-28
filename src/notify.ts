@@ -1,5 +1,5 @@
 import type { Env } from "./env";
-import type { DayPrices, PriceThresholds } from "./prices";
+import { type DayPrices, type PriceThresholds, thirds } from "./prices";
 import {
   deleteSubscription,
   getDayPrices,
@@ -11,7 +11,14 @@ import {
 } from "./store";
 import { addDays, formatDayLabel, type LocalNow, madridNow, parseTime } from "./time";
 import { type PushSubscriptionData, sendPush, type VapidKeys } from "./webpush";
-import { bestWindows, type CheapRun, cheapRuns, firstUpcomingIndex, summarize } from "./windows";
+import {
+  bestWindows,
+  type CheapRun,
+  cheapRuns,
+  firstUpcomingIndex,
+  priceLevel,
+  summarize,
+} from "./windows";
 
 export type NotificationKind = "evening" | "morning";
 
@@ -23,6 +30,9 @@ const CHEAP_ALERT_FROM = 8 * 60;
 const CHEAP_ALERT_UNTIL = 23 * 60;
 /** A cheap-run alert may still go out one cron tick after the run starts. */
 const CHEAP_ALERT_GRACE_MS = 15 * 60_000;
+
+/** Notifications cannot show colours, so levels are written out. */
+const LEVEL_WORDS = { cheap: "barato", mid: "normal", expensive: "caro" };
 
 export interface PushMessage {
   title: string;
@@ -67,6 +77,7 @@ export function dueNotifications(record: SubscriptionRecord, now: LocalNow): Not
 export function buildMessage(
   kind: NotificationKind,
   prices: DayPrices,
+  thresholds: PriceThresholds | null,
   maxWindowHours: number,
   now: number,
 ): PushMessage | null {
@@ -75,9 +86,10 @@ export function buildMessage(
   if (windows.length === 0) return null;
 
   const summary = summarize(prices.slots);
+  const limits = thresholds ?? thirds(prices.slots.map((slot) => slot.price));
   const lines = windows.map(
     (window) =>
-      `${window.hours} h: ${window.startLabel}–${window.endLabel} · ${formatPrice(window.average)}`,
+      `${window.hours} h: ${window.startLabel}–${window.endLabel} · ${formatPrice(window.average)} (${LEVEL_WORDS[priceLevel(window.average, limits)]})`,
   );
   lines.push(
     `Media ${formatPrice(summary.average)} · máx. ${formatPrice(summary.max.price)} a las ${summary.max.startLabel}`,
@@ -173,7 +185,11 @@ export async function runScheduled(env: Env, now: Date): Promise<void> {
     return pricesByDate.get(date)!;
   };
 
-  let thresholds: PriceThresholds | null = null;
+  const thresholdsByDate = new Map<string, Promise<PriceThresholds | null>>();
+  const thresholdsFor = (date: string) => {
+    if (!thresholdsByDate.has(date)) thresholdsByDate.set(date, getThresholds(env, date));
+    return thresholdsByDate.get(date)!;
+  };
 
   for (const key of await listSubscriptionKeys(env)) {
     const record = await getSubscriptionByKey(env, key);
@@ -187,7 +203,13 @@ export async function runScheduled(env: Env, now: Date): Promise<void> {
       const prices = await pricesFor(date);
       if (!prices) continue;
 
-      const message = buildMessage(kind, prices, record.prefs.maxWindowHours, now.getTime());
+      const message = buildMessage(
+        kind,
+        prices,
+        await thresholdsFor(date),
+        record.prefs.maxWindowHours,
+        now.getTime(),
+      );
       if (message) {
         const ttl = kind === "evening" ? 12 * 3600 : 4 * 3600;
         const result = await deliver(vapid, record.subscription, message, ttl, kind);
@@ -203,8 +225,8 @@ export async function runScheduled(env: Env, now: Date): Promise<void> {
     let cheapAlerted: number | undefined;
     const wantsCheapAlert = !gone && record.prefs.cheapAlert != null;
     const today = wantsCheapAlert ? await pricesFor(local.date) : null;
-    if (today) thresholds ??= await getThresholds(env, local.date);
-    const run = today && dueCheapRun(record, today, thresholds, now.getTime(), local);
+    const run =
+      today && dueCheapRun(record, today, await thresholdsFor(local.date), now.getTime(), local);
     if (run) {
       const ttl = 3600 + Math.max(0, Math.round((run.start - now.getTime()) / 1000));
       const result = await deliver(vapid, record.subscription, cheapRunMessage(run, now.getTime()), ttl, "cheap");

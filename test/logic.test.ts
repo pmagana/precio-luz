@@ -184,20 +184,27 @@ describe("dueCheapRun", () => {
 
 describe("buildMessage", () => {
   it("formats the evening message for the whole day", () => {
-    const message = buildMessage("evening", loadDay(), 2, 0);
+    const message = buildMessage("evening", loadDay(), null, 2, 0);
     expect(message?.title).toBe("Mañana, lunes, 30 nov: mejores horas");
     expect(message?.body).toBe(
       [
-        "1 h: 01:00–02:00 · 0,173 €/kWh",
-        "2 h: 01:00–03:00 · 0,173 €/kWh",
+        "1 h: 01:00–02:00 · 0,173 €/kWh (barato)",
+        "2 h: 01:00–03:00 · 0,173 €/kWh (barato)",
         "Media 0,254 €/kWh · máx. 0,385 €/kWh a las 19:00",
       ].join("\n"),
     );
   });
 
   it("skips past hours in the morning message", () => {
-    const message = buildMessage("morning", loadDay(), 1, Date.parse("2026-11-30T08:30:00Z"));
-    expect(message?.body.split("\n")[0]).toBe("1 h: 14:00–15:00 · 0,196 €/kWh");
+    const message = buildMessage("morning", loadDay(), null, 1, Date.parse("2026-11-30T08:30:00Z"));
+    expect(message?.body.split("\n")[0]).toBe("1 h: 14:00–15:00 · 0,196 €/kWh (barato)");
+  });
+
+  it("rates each window against the recent thresholds", () => {
+    const firstLine = (thresholds: PriceThresholds) =>
+      buildMessage("evening", loadDay(), thresholds, 1, 0)?.body.split("\n")[0];
+    expect(firstLine({ low: 0.1, high: 0.2 })).toBe("1 h: 01:00–02:00 · 0,173 €/kWh (normal)");
+    expect(firstLine({ low: 0.05, high: 0.1 })).toBe("1 h: 01:00–02:00 · 0,173 €/kWh (caro)");
   });
 });
 

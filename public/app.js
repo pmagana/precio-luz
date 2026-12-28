@@ -1,4 +1,4 @@
-const APP_VERSION = "0.6.2";
+const APP_VERSION = "0.6.3";
 const PREFS_KEY = "precio-luz:prefs";
 const FALLBACK_CONFIG = {
   vapidPublicKey: "",

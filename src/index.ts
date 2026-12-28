@@ -104,8 +104,8 @@ async function handleTest(request: Request, env: Env): Promise<Response> {
   const maxHours = record.prefs.maxWindowHours;
   const today = await getDayPrices(env, local.date);
   const tomorrow = await getDayPrices(env, addDays(local.date, 1));
-  const message = (tomorrow && buildMessage("evening", tomorrow, maxHours, now.getTime())) ??
-    (today && buildMessage("morning", today, maxHours, now.getTime())) ?? {
+  const message = (tomorrow && buildMessage("evening", tomorrow, await getThresholds(env, tomorrow.date), maxHours, now.getTime())) ??
+    (today && buildMessage("morning", today, await getThresholds(env, today.date), maxHours, now.getTime())) ?? {
       title: "Precio de la luz",
       body: "Las notificaciones funcionan.",
       tag: "test",

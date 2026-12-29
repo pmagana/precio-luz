@@ -90,6 +90,11 @@ input {
   letter-spacing: 0.01em;
 }
 
+.brand a {
+  color: inherit;
+  text-decoration: none;
+}
+
 .day-switch {
   display: inline-flex;
   border: 1px solid var(--rule);

@@ -1,6 +1,6 @@
 {
   "name": "precio-luz",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "private": true,
   "description": "PWA with push notifications about Spanish PVPC electricity prices.",
   "type": "module",

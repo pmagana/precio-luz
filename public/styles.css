@@ -519,7 +519,10 @@ li.expensive {
 
 .setting {
   padding: 0.9rem 0;
-  border-bottom: 1px solid var(--rule);
+}
+
+.setting + .setting {
+  border-top: 1px solid var(--rule);
 }
 
 .setting-row {

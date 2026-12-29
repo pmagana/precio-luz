@@ -535,13 +535,6 @@ li.expensive {
   cursor: pointer;
 }
 
-.setting-detail {
-  display: block;
-  font-weight: 400;
-  font-size: 0.875rem;
-  color: var(--ink-soft);
-}
-
 /* Window length: radio buttons drawn as a row of chips. */
 
 .chips {
@@ -736,4 +729,59 @@ li.expensive {
 
 .reload:disabled {
   cursor: progress;
+}
+
+/* Wide screens: chart and hours table beside everything else. */
+@media (min-width: 60rem) {
+  .page {
+    max-width: 76rem;
+    padding-inline: 2rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    /* The settings row absorbs the height of the hours table. */
+    grid-template-rows: repeat(5, auto) 1fr auto;
+    column-gap: 4rem;
+  }
+
+  .masthead,
+  .install,
+  .footer {
+    grid-column: 1 / -1;
+  }
+
+  .masthead {
+    grid-row: 1;
+  }
+
+  .install {
+    grid-row: 2;
+  }
+
+  .today {
+    grid-row: 3;
+  }
+
+  #windows-block {
+    grid-row: 4;
+  }
+
+  #reference-block {
+    grid-row: 5;
+  }
+
+  #settings {
+    grid-row: 6;
+  }
+
+  .footer {
+    grid-row: 7;
+  }
+
+  #hours-block {
+    grid-column: 2;
+    grid-row: 3 / 7;
+    margin-top: 0;
+    padding-top: 0.75rem;
+    border-top: 0;
+  }
 }

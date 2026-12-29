@@ -183,3 +183,31 @@ h3 {
 .footer p {
   margin: 0 0 0.5rem;
 }
+
+/* Wide screens: chart beside the introduction, and both sections side by side. */
+@media (min-width: 60rem) {
+  .page {
+    max-width: 76rem;
+    padding-top: 5rem;
+    padding-inline: 2rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 4rem;
+  }
+
+  .hero {
+    align-self: center;
+  }
+
+  .sample {
+    margin-top: 0;
+  }
+
+  .block {
+    margin-top: 5rem;
+  }
+
+  .footer {
+    grid-column: 1 / -1;
+  }
+}

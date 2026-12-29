@@ -1,4 +1,4 @@
-const APP_VERSION = "0.9.2";
+const APP_VERSION = "0.10.0";
 const PREFS_KEY = "precio-luz:prefs";
 const FALLBACK_CONFIG = {
   vapidPublicKey: "",
@@ -485,13 +485,14 @@ function renderPrefsSummary() {
     parts.push(`un aviso ${when} cada franja barata, entre las 08:00 y las 23:00`);
   }
 
-  let text;
-  if (parts.length === 0) text = "Con los avisos apagados no recibirás nada.";
-  else {
-    const body = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} y ${parts.at(-1)}` : parts[0];
-    text = state.subscription ? `Te enviaremos ${body}.` : `Cuando actives los avisos, te enviaremos ${body}.`;
-  }
-  $("prefs-summary").textContent = text;
+  const body = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} y ${parts.at(-1)}` : parts[0];
+  $("prefs-summary").textContent = body ? `Te enviaremos ${body}.` : "";
+}
+
+const ALERTS_OFF = { eveningTime: null, morningTime: null, cheapAlert: null };
+
+function hasAlerts(prefs) {
+  return Object.keys(ALERTS_OFF).some((key) => prefs[key] !== null);
 }
 
 async function onPrefsChange() {
@@ -502,7 +503,21 @@ async function onPrefsChange() {
   renderPrefsSummary();
   const { maxWindowHours, longestCheap } = state.prefs;
   if (maxWindowHours !== previous.maxWindowHours || longestCheap !== previous.longestCheap) render();
-  if (state.subscription) {
+  await syncSubscription();
+}
+
+/** Subscribes with the first alert turned on and unsubscribes with the last one off. */
+async function syncSubscription() {
+  if (!hasAlerts(state.prefs)) {
+    if (state.subscription) await disableNotifications();
+  } else if (!state.subscription) {
+    await enableNotifications();
+    if (state.subscription) return;
+    fillPrefsForm({ ...state.prefs, ...ALERTS_OFF });
+    state.prefs = readPrefsForm();
+    writeStorage(PREFS_KEY, state.prefs);
+    renderPrefsSummary();
+  } else {
     try {
       await saveSubscription(state.subscription);
       setStatus("Avisos guardados.");
@@ -541,12 +556,10 @@ async function saveSubscription(subscription) {
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
 }
 
-function renderSubscriptionState() {
-  const subscribed = Boolean(state.subscription);
-  $("enable").hidden = subscribed;
-  $("test").hidden = !subscribed;
-  $("disable").hidden = !subscribed;
-  renderPrefsSummary();
+async function currentSubscription() {
+  if (!pushSupported()) return null;
+  const registration = await navigator.serviceWorker.getRegistration();
+  return (await registration?.pushManager.getSubscription()) ?? null;
 }
 
 async function withBusy(button, action) {
@@ -585,7 +598,7 @@ async function enableNotifications() {
     });
     await saveSubscription(subscription);
     state.subscription = subscription;
-    renderSubscriptionState();
+    $("test").hidden = false;
     setStatus("Avisos activados.");
   } catch (error) {
     console.error(error);
@@ -612,13 +625,14 @@ async function disableNotifications() {
   } catch {
     // The browser may have already dropped it; the server copy is removed below.
   }
+  // If this fails, the server drops the endpoint once a push is rejected.
   await fetch("/api/subscription", {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ endpoint }),
-  });
+  }).catch(() => {});
   state.subscription = null;
-  renderSubscriptionState();
+  $("test").hidden = true;
   setStatus("Avisos desactivados.");
 }
 
@@ -738,7 +752,11 @@ async function forceReload(button) {
 async function init() {
   // Offline, keep the fallback configuration.
   state.config = (await fetchConfig()) ?? state.config;
+  state.subscription = await currentSubscription().catch(() => null);
+  $("test").hidden = !state.subscription;
   state.prefs = { ...state.config.defaults, ...readStorage(PREFS_KEY) };
+  // Without a subscription nothing is sent, so the alerts show as off.
+  if (!state.subscription) Object.assign(state.prefs, ALERTS_OFF);
   fillPrefsForm(state.prefs);
   // The form may round stored times to the allowed range; keep what it shows.
   state.prefs = readPrefsForm();
@@ -762,23 +780,14 @@ async function init() {
   setupInstallBanner();
   setupChartTip();
   $("reload").addEventListener("click", (event) => forceReload(event.currentTarget));
-  $("enable").addEventListener("click", (event) => withBusy(event.currentTarget, enableNotifications));
   $("test").addEventListener("click", (event) => withBusy(event.currentTarget, sendTest));
-  $("disable").addEventListener("click", (event) => withBusy(event.currentTarget, disableNotifications));
   document.addEventListener("visibilitychange", onResume);
 
   $("install-hint").hidden = !(isIos() && !isStandalone());
 
-  if ("serviceWorker" in navigator) {
-    await navigator.serviceWorker.register("/sw.js");
-    if (pushSupported()) {
-      const registration = await navigator.serviceWorker.ready;
-      state.subscription = await registration.pushManager.getSubscription();
-      // Re-sync so the server always has the current keys and preferences.
-      if (state.subscription) saveSubscription(state.subscription).catch(() => {});
-    }
-  }
-  renderSubscriptionState();
+  if ("serviceWorker" in navigator) await navigator.serviceWorker.register("/sw.js");
+  // Re-sync so the server always has the current keys and preferences.
+  if (state.subscription) saveSubscription(state.subscription).catch(() => {});
 }
 
 init();

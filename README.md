@@ -45,7 +45,7 @@ Trigger the cron locally with `curl "http://localhost:8787/__scheduled?cron=*/15
 3. `npm run deploy` (the KV namespace is created on the first deploy).
 4. `npx wrangler secret put VAPID_PRIVATE_KEY` and paste the JSON printed by `npm run vapid`.
 5. Open the `*.workers.dev` URL on the phone, install it (on iPhone: Share › Add to Home Screen,
-   then open it from there) and tap "Activar avisos".
+   then open it from there) and turn on an alert.
 
 Keep the same VAPID keys once people have subscribed: changing them invalidates every subscription.
 

@@ -680,17 +680,6 @@ li.expensive {
   cursor: pointer;
 }
 
-.actions .primary {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.actions .quiet {
-  border-color: transparent;
-  color: var(--ink-soft);
-  text-decoration: underline;
-}
-
 .actions button:disabled {
   opacity: 0.5;
   cursor: progress;

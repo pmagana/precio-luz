@@ -1,10 +1,8 @@
 /* Same tokens as the app (public/styles.css) so both read as one product. */
 :root {
   --paper: #edf0f3;
-  --surface: #f8f9fb;
   --ink: #17213a;
   --ink-soft: #55607a;
-  --rule: #cfd5de;
   --cheap: #14866f;
   --mid: #d99a1e;
   --expensive: #c93c56;
@@ -16,10 +14,8 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: #111a2e;
-    --surface: #18233b;
     --ink: #e8ecf3;
     --ink-soft: #9aa5bc;
-    --rule: #2c3954;
     --cheap: #2fb597;
     --mid: #e6ad3a;
     --expensive: #e2607a;
@@ -82,7 +78,6 @@ h1 {
 .lede {
   margin: 0.75rem 0 1.5rem;
   font-size: 1.1875rem;
-  max-width: 34ch;
   color: var(--ink-soft);
 }
 
@@ -99,13 +94,6 @@ h1 {
 
 .open-app:hover {
   background: color-mix(in srgb, var(--ink) 85%, var(--paper));
-}
-
-.open-app.secondary {
-  margin-top: 0.5rem;
-  background: transparent;
-  color: var(--ink);
-  border: 1.5px solid var(--ink);
 }
 
 /* Sample chart */
@@ -158,9 +146,7 @@ h1 {
 /* Sections */
 
 .block {
-  margin-top: 2.5rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--rule);
+  margin-top: 3rem;
 }
 
 h2 {
@@ -177,34 +163,15 @@ h3 {
 
 .block p {
   margin: 0 0 1rem;
-  max-width: 62ch;
 }
 
 .features {
-  list-style: none;
   margin: 0;
-  padding: 0;
+  padding-left: 1.2rem;
 }
 
 .features li {
-  padding: 0.75rem 0 0.75rem 1.1rem;
-  border-left: 0.3rem solid var(--level);
   margin-bottom: 0.5rem;
-  background: color-mix(in srgb, var(--level) 14%, var(--paper));
-  border-radius: 0 6px 6px 0;
-  padding-right: 0.75rem;
-}
-
-.features .cheap {
-  --level: var(--cheap);
-}
-
-.features .mid {
-  --level: var(--mid);
-}
-
-.features .expensive {
-  --level: var(--expensive);
 }
 
 .footer {
@@ -215,5 +182,4 @@ h3 {
 
 .footer p {
   margin: 0 0 0.5rem;
-  max-width: 62ch;
 }
